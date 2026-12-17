@@ -1,0 +1,41 @@
+[project]
+name = "bespoke-schema"
+version = "0.1.0"
+description = "Search for ClickHouse physical designs that trade storage for query time"
+readme = "README.md"
+authors = [
+    { name = "Andrew Witten", email = "awitten007@gmail.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic>=2.22.0",
+    "clickhouse-connect>=1.14.0",
+    "duckdb>=2.0.1",
+    "matplotlib>=3.11.2",
+    "ortools>=9.15.6755",
+    "pydantic>=2.14.4",
+    "sqlglot>=30.40.0",
+]
+
+[project.scripts]
+bespoke-schema = "bespoke_schema.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: needs the ClickHouse server from compose.yaml"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

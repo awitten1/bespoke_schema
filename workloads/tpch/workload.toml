@@ -1,0 +1,29 @@
+# Standard TPC-H tables with our own query templates. Each template's SQL is in
+# templates/<name>.sql. Language models know TPC-H well, so results here may reflect memorized
+# advice. Claims about finding new designs need a benchmark the models have not seen.
+
+seed = 20261217
+
+[templates.discount_cost]
+weight = 1.0
+parameters = [
+    { sampler = "uniform_int", name = "year", low = 1993, high = 1997 },
+    { sampler = "values_from_query", name = "discount", sql = "SELECT DISTINCT l_discount FROM {{lineitem}} ORDER BY l_discount" },
+    { sampler = "uniform_int", name = "max_quantity", low = 10, high = 50 },
+]
+
+[templates.segment_revenue]
+weight = 1.0
+parameters = [
+    { sampler = "date_range", names = ["start", "end"], earliest = 1992-01-01, latest = 1998-08-02, min_days = 7, max_days = 400 },
+    { sampler = "values_from_query", name = "segment", sql = "SELECT DISTINCT c_mktsegment FROM {{customer}} ORDER BY c_mktsegment" },
+]
+
+[templates.brand_price_profile]
+weight = 1.0
+parameters = [
+    { sampler = "date_range", names = ["start", "end"], earliest = 1992-01-02, latest = 1998-12-01, min_days = 30, max_days = 400 },
+    { sampler = "int_range", names = ["min_quantity", "max_quantity"], low = 1, high = 50 },
+    { sampler = "int_range", names = ["min_size", "max_size"], low = 1, high = 50 },
+    { sampler = "values_from_query", name = "min_discount", sql = "SELECT DISTINCT l_discount FROM {{lineitem}} ORDER BY l_discount" },
+]

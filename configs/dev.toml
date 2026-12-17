@@ -1,0 +1,28 @@
+# Small settings for developing on a laptop.
+
+[server]
+host = "127.0.0.1"
+port = 18123
+source_database = "source"     # original tables, never modified after loading
+scratch_database = "scratch"   # candidate structures, emptied after every build
+
+[workload]
+directory = "workloads/tpch"
+scale_factor = 1.0             # TPC-H scale: 1.0 is about 6 million lineitem rows
+data_directory = "data"
+
+[samples]                      # parameter settings drawn per template
+train = 6                      # measured during the search
+check = 10                     # used only to compare results with the original query
+test = 12                      # used only for final reported numbers
+
+[measurement]
+repeats = 5
+max_threads = 4
+timeout_seconds = 30
+
+[search]
+budget_minutes = 30            # database time for evaluating and verifying, not wall-clock time
+max_rounds = 20                # also stops a proposer that only sends invalid proposals
+verify_per_round = 3           # complete designs built and measured after each proposal
+runs_directory = "runs"

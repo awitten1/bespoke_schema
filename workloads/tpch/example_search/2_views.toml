@@ -1,0 +1,68 @@
+rationale = "Precompute the two queries whose sums combine."
+
+# --- A view that answers discount_cost for every parameter value ---
+
+[[tables]]
+name = "yearly_discounts"
+create_body = """
+(
+    year          UInt16,
+    l_discount    Decimal(15, 2),
+    l_quantity    Decimal(15, 2),
+    discount_cost Decimal(38, 4)
+)
+ENGINE = MergeTree
+ORDER BY (year, l_discount, l_quantity)
+"""
+populate_sql = """
+SELECT toYear(l_shipdate), l_discount, l_quantity, sum(l_extendedprice * l_discount)
+FROM {{lineitem}}
+GROUP BY ALL
+"""
+
+[[options]]
+template = "discount_cost"
+requires = ["yearly_discounts"]
+sql = """
+SELECT sum(discount_cost) AS discount_cost
+FROM {{yearly_discounts}}
+WHERE year = {year:UInt16}
+  AND l_discount = {discount:Decimal(15, 2)}
+  AND l_quantity < {max_quantity:UInt8}
+"""
+
+# --- A view that pre-joins five tables for segment_revenue ---
+
+[[tables]]
+name = "daily_segment_revenue"
+create_body = """
+(
+    c_mktsegment LowCardinality(String),
+    o_orderdate  Date,
+    r_name       LowCardinality(String),
+    revenue      Decimal(38, 4)
+)
+ENGINE = MergeTree
+ORDER BY (c_mktsegment, o_orderdate, r_name)
+"""
+populate_sql = """
+SELECT c_mktsegment, o_orderdate, r_name, sum(l_extendedprice * (1 - l_discount))
+FROM {{lineitem}} AS lineitem
+JOIN {{orders}} AS orders ON o_orderkey = l_orderkey
+JOIN {{customer}} AS customer ON c_custkey = o_custkey
+JOIN {{nation}} AS nation ON n_nationkey = c_nationkey
+JOIN {{region}} AS region ON r_regionkey = n_regionkey
+GROUP BY ALL
+"""
+
+[[options]]
+template = "segment_revenue"
+requires = ["daily_segment_revenue"]
+sql = """
+SELECT r_name, sum(revenue) AS revenue
+FROM {{daily_segment_revenue}}
+WHERE o_orderdate BETWEEN {start:Date} AND {end:Date}
+  AND c_mktsegment = {segment:String}
+GROUP BY r_name
+ORDER BY r_name
+"""

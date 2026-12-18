@@ -6,7 +6,10 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Table:
-    """A new layout of a base table, or a materialized view.
+    """An auxiliary table, such as a materialized view or a copy with another sort order.
+
+    It is always an addition: base tables are never changed or removed. Base tables are described
+    by this class too, with an empty `populate_sql`.
 
     Data types, codecs, partitioning and index granularity are all part of `create_body`.
     """
@@ -14,7 +17,6 @@ class Table:
     name: str
     create_body: str  # "(day Date, total UInt64) ENGINE = MergeTree ORDER BY day"
     populate_sql: str  # "SELECT ... FROM {{lineitem}} ..."
-    replaces: str | None = None  # the base table this is a layout of; None for a view
 
 
 @dataclass(frozen=True)
@@ -43,9 +45,3 @@ def with_hosts(names: Iterable[str], known: Mapping[str, Structure]) -> frozense
     names = frozenset(names)
     hosts = {known[name].host for name in names if not isinstance(known[name], Table)}
     return names | hosts
-
-
-def base_table_of(structure: Structure, known: Mapping[str, Structure]) -> str | None:
-    """The base table whose queries this structure can speed up unchanged, if any."""
-    table = structure if isinstance(structure, Table) else known[structure.host]
-    return table.replaces

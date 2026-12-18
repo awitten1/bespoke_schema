@@ -22,7 +22,7 @@ from bespoke_schema.model.results import (
     Rejection,
     VerifiedDesign,
 )
-from bespoke_schema.model.structure import Structure, Table, with_hosts
+from bespoke_schema.model.structure import Structure, with_hosts
 from bespoke_schema.model.workload import Split, Workload
 
 
@@ -75,16 +75,20 @@ class Evaluator:
         structures = self._to_build(with_hosts(design.structures, known), known)
         latencies: dict[str, Latency] = {}
         rejections: list[Rejection] = []
-        with self._builder.deployed(structures) as deployment:
-            for name, option in design.options.items():
-                try:
-                    latencies[name] = self._check_and_measure(option, deployment, split)
-                except (EngineError, WrongResult) as error:
-                    rejections.append(Rejection(name, str(error)))
-            storage_bytes = self._storage_bytes(design, deployment)
+        added_bytes = 0
+        try:
+            with self._builder.deployed(structures) as deployment:
+                added_bytes = sum(deployment.sizes.values())
+                for name, option in design.options.items():
+                    try:
+                        latencies[name] = self._check_and_measure(option, deployment, split)
+                    except (EngineError, WrongResult) as error:
+                        rejections.append(Rejection(name, str(error)))
+        except EngineError as error:
+            rejections.append(Rejection("building the design", str(error)))
         return VerifiedDesign(
             design=design,
-            storage_bytes=storage_bytes,
+            storage_bytes=sum(self._builder.original_sizes().values()) + added_bytes,
             latencies=latencies,
             time_ms=self._total_time(latencies) if not rejections else math.inf,
             rejections=tuple(rejections),
@@ -104,10 +108,9 @@ class Evaluator:
         label = ", ".join(s.name for s in structures) or "original design"
         try:
             with self._builder.deployed(structures) as deployment:
-                self._check_layouts(structures, deployment)
                 measured, rejections = self._measure_options(options, deployment, label)
                 sizes = dict(deployment.sizes)
-        except (EngineError, WrongResult) as error:
+        except EngineError as error:
             sizes, measured, rejections = {}, [], [Rejection(label, str(error))]
 
         evaluation = Evaluation(
@@ -141,29 +144,17 @@ class Evaluator:
             raise WrongResult(mismatch)
         return self._measurer.measure(sql, template.bindings[split])
 
-    def _check_layouts(self, structures: Sequence[Structure], deployment: Deployment) -> None:
-        for structure in structures:
-            if isinstance(structure, Table) and structure.replaces:
-                full_name = deployment.table_names[structure.replaces]
-                if problem := self._checker.find_layout_problem(structure, full_name):
-                    raise WrongResult(f"{structure.name}: {problem}")
-
     def _to_build(self, names: frozenset[str], known: Mapping[str, Structure]) -> list[Structure]:
-        """Original tables already exist, so only the others need building."""
+        """Base tables already exist, so only the others need building."""
         return [known[name] for name in sorted(names) if name not in self._workload.base_tables]
 
     def _total_time(self, latencies: Mapping[str, Latency]) -> float:
         templates = self._workload.templates
         return sum(templates[name].weight * lat.milliseconds for name, lat in latencies.items())
 
-    def _storage_bytes(self, design: Design, deployment: Deployment) -> int:
-        original_sizes = self._builder.original_sizes()
-        kept_originals = design.structures & set(original_sizes)
-        return sum(deployment.sizes.values()) + sum(original_sizes[n] for n in kept_originals)
-
 
 class WrongResult(Exception):
-    """A structure or query did not reproduce the original data or answers."""
+    """A query did not return the original answer."""
 
 
 def _combine(evaluations: Sequence[Evaluation]) -> Evaluation:

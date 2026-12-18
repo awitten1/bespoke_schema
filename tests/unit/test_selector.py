@@ -4,7 +4,7 @@ import random
 from itertools import combinations, product
 
 import pytest
-from examples import WORKLOAD, layout, measured, view
+from examples import WORKLOAD, measured, view
 
 from bespoke_schema.model.results import Pool
 from bespoke_schema.model.structure import SkipIndex, Table
@@ -24,8 +24,8 @@ def random_pool(seed: int) -> Pool:
     structures = [
         view("v1"),
         view("v2"),
-        layout("sales_2", "sales"),
-        layout("products_2", "products"),
+        view("v3"),
+        view("v4"),
         SkipIndex("i", "sales", "x TYPE minmax"),
         SkipIndex("j", "v1", "x TYPE minmax"),
     ]
@@ -58,9 +58,8 @@ def brute_force(pool: Pool, limit: int) -> tuple[float, int] | None:
 
 def is_valid(pool: Pool, kept: set[str]) -> bool:
     structures = [pool.structures[name] for name in kept]
-    layouts = sorted(s.replaces for s in structures if isinstance(s, Table) and s.replaces)
     hosts = {s.host for s in structures if not isinstance(s, Table)}
-    return layouts == ["products", "sales"] and hosts <= kept
+    return set(WORKLOAD.base_tables) <= kept and hosts <= kept
 
 
 @pytest.mark.parametrize("seed", range(25))
@@ -88,3 +87,27 @@ def test_weights_change_which_query_matters():
     heavy = replace(WORKLOAD.templates["brands"], weight=10.0)
     weighted = replace(WORKLOAD, templates={**WORKLOAD.templates, "brands": heavy})
     assert "v2" in fastest_design(pool, weighted, 30 * KIB).structures
+
+
+def test_base_tables_are_never_dropped():
+    """Even when every query can be answered without them."""
+    options = [measured("totals", 1, "v1"), measured("brands", 1, "v1")]
+    pool = make_pool([view("v1")], {"sales": 10, "products": 10, "v1": 1}, options)
+    design = fastest_design(pool, WORKLOAD, 100 * KIB)
+    assert design.structures == {"sales", "products", "v1"}
+    assert design.storage_bytes == 21 * KIB
+
+
+def test_a_shared_table_is_paid_for_once():
+    options = [
+        measured("totals", 100, "sales"),
+        measured("brands", 100, "sales"),
+        measured("totals", 10, "shared"),
+        measured("brands", 10, "shared"),
+        measured("totals", 9, "v1"),
+        measured("brands", 9, "v2"),
+    ]
+    sizes = {"sales": 10, "products": 10, "shared": 8, "v1": 8, "v2": 8}
+    pool = make_pool([view("shared"), view("v1"), view("v2")], sizes, options)
+    tight = fastest_design(pool, WORKLOAD, 28 * KIB)
+    assert tight.structures == {"sales", "products", "shared"} and tight.time_ms == 20

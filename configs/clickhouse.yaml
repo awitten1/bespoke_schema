@@ -1,0 +1,43 @@
+# Settings for the ClickHouse server that scripts/clickhouse.sh runs.
+# Anything not listed keeps ClickHouse's default value.
+
+listen_host: 127.0.0.1         # reachable from this machine only
+http_port: 18123
+
+path: {"@from_env": CLICKHOUSE_DATA}
+logger:
+  level: warning
+  log: {"@from_env": CLICKHOUSE_LOG}
+
+# Logs are off unless listed. Each fills a system table that the language model can read. Logs for
+# features we do not use, such as backups and Kafka, are left off.
+query_log: {database: system, table: query_log, enable_user_query_log: true}
+processors_profile_log: {database: system, table: processors_profile_log}
+query_metric_log: {database: system, table: query_metric_log, collect_interval_milliseconds: 1000}
+part_log: {database: system, table: part_log}
+trace_log: {database: system, table: trace_log}
+text_log: {database: system, table: text_log, level: information}
+error_log: {database: system, table: error_log, collect_interval_milliseconds: 1000}
+metric_log: {database: system, table: metric_log, collect_interval_milliseconds: 1000}
+asynchronous_metric_log: {database: system, table: asynchronous_metric_log}
+
+# Also in ClickHouse's standard config file. The restricted users rely on both.
+access_control_improvements:
+  select_from_system_db_requires_grant: true
+  settings_constraints_replace_previous: true
+
+# The admin user is defined here. It creates the restricted users, which are stored separately.
+users:
+  admin:
+    password: {"@from_env": CLICKHOUSE_ADMIN_PASSWORD}
+    networks: {ip: 127.0.0.1}
+    profile: default
+    quota: default
+    access_management: 1
+profiles:
+  default: {}
+quotas:
+  default: {}
+user_directories:
+  users_xml: {path: {"@from_env": CLICKHOUSE_CONFIG}}
+  local_directory: {path: {"@from_env": CLICKHOUSE_ACCESS}}

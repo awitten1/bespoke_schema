@@ -35,23 +35,28 @@ def fastest_design(pool: Pool, workload: Workload, storage_limit_bytes: float) -
         for name in measured.option.requires:
             model.add_implication(chosen, keep[name])
 
-    # Each base table has exactly one layout. Projections and indexes need their host table.
+    # Base tables are always kept. Projections and indexes need their host table.
     for base in workload.base_tables:
-        layouts = [name for name in keep if _is_layout_of(pool, name, base)]
-        model.add_exactly_one(keep[name] for name in layouts)
+        model.add(keep[base] == 1)
     for name, kept in keep.items():
         structure = pool.structures[name]
         if not isinstance(structure, Table):
             model.add_implication(kept, keep[structure.host])
 
-    size_kib = {name: math.ceil(size / BYTES_PER_KIB) for name, size in pool.sizes.items()}
-    storage = sum(size_kib[name] * kept for name, kept in keep.items())
-    model.add(storage <= int(storage_limit_bytes / BYTES_PER_KIB))
+    # Only additions are a choice, so they share whatever space the base tables leave.
+    size_kib = {
+        name: math.ceil(size / BYTES_PER_KIB)
+        for name, size in pool.sizes.items()
+        if name not in workload.base_tables
+    }
+    base_bytes = sum(pool.sizes[base] for base in workload.base_tables)
+    added_storage = sum(size * keep[name] for name, size in size_kib.items())
+    model.add(added_storage <= math.floor((storage_limit_bytes - base_bytes) / BYTES_PER_KIB))
 
     times = [_weighted_microseconds(measured, workload) for measured in pool.options]
     time = sum(t * chosen for t, chosen in zip(times, choose, strict=True))
     # Scaling time by more than the largest possible storage makes storage a pure tie-breaker.
-    model.minimize(time * (sum(size_kib.values()) + 1) + storage)
+    model.minimize(time * (sum(size_kib.values()) + 1) + added_storage)
 
     solver = cp_model.CpSolver()
     solver.parameters.num_workers = 1  # keeps results reproducible
@@ -92,11 +97,6 @@ def make_design(
             workload.templates[m.option.template].weight * m.latency.milliseconds for m in options
         ),
     )
-
-
-def _is_layout_of(pool: Pool, name: str, base: str) -> bool:
-    structure = pool.structures[name]
-    return isinstance(structure, Table) and structure.replaces == base
 
 
 def _weighted_microseconds(measured: MeasuredOption, workload: Workload) -> int:

@@ -9,13 +9,14 @@ from typing import Any
 from bespoke_schema.config import SampleCounts
 from bespoke_schema.engine.names import query_parameters
 from bespoke_schema.model.structure import Table
-from bespoke_schema.model.workload import Template, Workload
+from bespoke_schema.model.workload import Binding, Template, Workload
 from bespoke_schema.workload.sampler import (
     Choice,
     DateRange,
     IntRange,
     Sampler,
     UniformInt,
+    sample_independently,
     sample_splits,
 )
 
@@ -32,14 +33,35 @@ def load_workload(directory: Path, samples: SampleCounts, fetch_values: FetchVal
     return Workload(base_tables=load_base_tables(directory), templates=templates)
 
 
+def sample_query_history(
+    directory: Path, total_runs: int, fetch_values: FetchValues
+) -> list[tuple[str, Binding]]:
+    """Make up past runs of each template, as (template name, parameter values).
+
+    Values are drawn the same way as the splits but independently, so they show which values are
+    common without showing which ones are in the test split.
+    """
+    settings = tomllib.loads((directory / "workload.toml").read_text())
+    total_weight = sum(entry["weight"] for entry in settings["templates"].values())
+    history = []
+    for name, entry in settings["templates"].items():
+        samplers = [make_sampler(parameter, fetch_values) for parameter in entry["parameters"]]
+        runs = round(total_runs * entry["weight"] / total_weight)
+        seed = f"{settings['seed']}-{name}-history"
+        history += [(name, binding) for binding in sample_independently(samplers, runs, seed)]
+    return history
+
+
 def load_base_tables(directory: Path) -> dict[str, Table]:
-    """Original layouts are ordinary `Table`s that replace themselves."""
     return {
-        path.stem: Table(
-            name=path.stem, create_body=path.read_text(), populate_sql="", replaces=path.stem
-        )
+        path.stem: Table(name=path.stem, create_body=path.read_text(), populate_sql="")
         for path in sorted((directory / "schema").glob("*.sql"))
     }
+
+
+def load_practice_keys(directory: Path) -> dict[str, str]:
+    """For each table to shrink in the practice database, the column that decides what to keep."""
+    return tomllib.loads((directory / "workload.toml").read_text())["practice_keys"]
 
 
 def _load_template(

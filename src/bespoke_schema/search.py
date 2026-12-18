@@ -1,17 +1,20 @@
 """The search loop: propose, evaluate, solve, verify, repeat.
 
+If a proposer submits complete designs, they go straight to verification.
+
 The budget is checked between rounds, so the last round may run past the limit. Each round records
 the time spent so far, which lets results be compared at exactly the same budget.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from bespoke_schema.budget import Budget
 from bespoke_schema.config import SearchConfig
 from bespoke_schema.evaluate.evaluator import Evaluator
 from bespoke_schema.evaluate.validator import find_problems
 from bespoke_schema.model.proposal import Proposal
-from bespoke_schema.model.results import Evaluation, Pool, VerifiedPoint
+from bespoke_schema.model.results import Design, Evaluation, Pool, VerifiedPoint
+from bespoke_schema.model.structure import Structure
 from bespoke_schema.model.workload import Workload
 from bespoke_schema.optimize.frontier import most_promising, solve_frontier
 from bespoke_schema.optimize.selector import original_design
@@ -25,12 +28,14 @@ class Search:
         evaluator: Evaluator,
         settings: SearchConfig,
         private_databases: tuple[str, ...],
+        budget: Budget,
     ):
+        """`budget` can be shared with a proposer that also uses database time."""
         self._workload = workload
         self._evaluator = evaluator
         self._settings = settings
         self._private_databases = private_databases
-        self._budget = Budget(settings.budget_minutes * 60)
+        self._budget = budget
 
     def run(
         self, proposer: Proposer, after_round: Callable[[SearchState], None]
@@ -65,10 +70,15 @@ class Search:
             proposal, self._workload, state.pool.structures, self._private_databases
         )
         if not problems:
-            evaluation = self._evaluator.evaluate(proposal, state.pool)
-            self._budget.charge("evaluate", evaluation.seconds)
-            pool = state.pool.with_evaluation(proposal.structures, evaluation)
-            verified = self._verify_new_designs(pool, state)
+            if proposal.designs:
+                designs = self._not_yet_verified(proposal.designs, state)
+            else:
+                evaluation = self._evaluator.evaluate(proposal, state.pool)
+                self._budget.charge("evaluate", evaluation.seconds)
+                pool = state.pool.with_evaluation(proposal.structures, evaluation)
+                designs = self._choose_designs(pool, state)
+            known = {**pool.structures, **{s.name: s for s in proposal.structures}}
+            verified = self._verify(designs, known)
 
         this_round = Round(
             number=len(state.rounds) + 1,
@@ -85,22 +95,35 @@ class Search:
             rounds=(*state.rounds, this_round),
         )
 
-    def _verify_new_designs(self, pool: Pool, state: SearchState) -> tuple[VerifiedPoint, ...]:
-        """Build and measure the designs most likely to improve the curve."""
-        already_verified = {point.result.design.key for point in state.verified}
-        predicted = solve_frontier(pool, self._workload)
-        designs = most_promising(
-            [design for design in predicted if design.key not in already_verified],
+    def _choose_designs(self, pool: Pool, state: SearchState) -> list[Design]:
+        """Let the solver combine structures, then pick the designs likeliest to help."""
+        return most_promising(
+            self._not_yet_verified(solve_frontier(pool, self._workload), state),
             original=self._original_design,
             known_points=[point.ratios for point in state.verified],
             limit=self._settings.verify_per_round,
         )
+
+    def _not_yet_verified(self, designs: Iterable[Design], state: SearchState) -> list[Design]:
+        """Leave out designs measured earlier, and repeats within `designs`."""
+        seen = {point.result.design.key for point in state.verified}
+        new = []
+        for design in designs:
+            if design.key not in seen:
+                seen.add(design.key)
+                new.append(design)
+        return new
+
+    def _verify(
+        self, designs: Sequence[Design], known: Mapping[str, Structure]
+    ) -> tuple[VerifiedPoint, ...]:
+        """Build and measure complete designs."""
         if not designs:
             return ()
 
         # Timings drift over hours, so compare with the original as it performs right now.
         original, *results = [
-            self._evaluator.verify(design, pool.structures, "train")
+            self._evaluator.verify(design, known, "train")
             for design in (self._original_design, *designs)
         ]
         self._budget.charge("verify", original.seconds + sum(r.seconds for r in results))

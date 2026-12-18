@@ -4,6 +4,8 @@ run.json        the settings, the server version and, at the end, why the search
 round_01.json   one proposal, what was rejected, and what was measured
 progress.csv    score against budget spent, one line per round
 frontier.csv    the current tradeoff curve
+
+Language model runs also save transcript.jsonl, which the LLM proposer writes itself.
 """
 
 import csv
@@ -33,9 +35,9 @@ class RunStore:
         self._append_progress(latest, state.hypervolume)
         self._write_frontier(state.frontier)
 
-    def save_end(self, state: SearchState, stopped_because: str) -> None:
+    def save_end(self, state: SearchState, stopped_because: str, **details: Any) -> None:
         self._write_frontier(state.frontier)
-        end = {"stopped_because": stopped_because, "hypervolume": state.hypervolume}
+        end = {"stopped_because": stopped_because, "hypervolume": state.hypervolume, **details}
         self._write_json("run.json", self._details | end)
 
     def _append_progress(self, latest: Round, score: float) -> None:
@@ -57,10 +59,12 @@ class RunStore:
             )
             for point in points:
                 result = point.result
+                predicted = result.design.time_ms
                 writer.writerow(
                     [f"{point.storage_ratio:.4f}", f"{point.time_ratio:.4f}"]
                     + [result.storage_bytes, f"{result.time_ms:.3f}"]
-                    + [f"{result.design.time_ms:.3f}", " ".join(sorted(result.design.structures))]
+                    + ["" if predicted is None else f"{predicted:.3f}"]
+                    + [" ".join(sorted(result.design.structures))]
                 )
 
     def _write_json(self, name: str, content: dict[str, Any]) -> None:
@@ -92,6 +96,7 @@ def _describe_point(point: VerifiedPoint) -> dict[str, Any]:
     result = point.result
     failed = bool(result.rejections)
     return {
+        "storage_limit": result.design.storage_limit,
         "storage_ratio": point.storage_ratio,
         "time_ratio": None if failed else point.time_ratio,
         "storage_bytes": result.storage_bytes,

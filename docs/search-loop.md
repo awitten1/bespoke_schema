@@ -24,6 +24,9 @@ the budget because it is the same for every proposer.
    raise the score most. A design is verified only once, and expected gains small enough to be timing
    noise are skipped.
 
+If a proposal contains complete designs, as the language model's does, steps 3 and 4 are skipped and
+every design is verified.
+
 Timings drift over hours, so the original design is measured again whenever new designs are verified.
 Each design is compared with the original as it performed at that moment.
 
@@ -36,7 +39,7 @@ Each design is compared with the original as it performed at that moment.
 ## The budget
 
 The budget is **database time**: building, checking and measuring, both for proposals and for verifying
-designs. Two details matter for fair comparisons:
+designs. Time the language model spends on questions counts too. Two details matter for fair comparisons:
 
 - It is checked between rounds, so the last round can run over. `progress.csv` records the score against
   time spent, so searches can still be compared at the same budget.
@@ -54,6 +57,7 @@ Each search gets its own folder in `runs/`, updated after every round:
 | `round_01.json`, ... | The proposal, any problems, and every measurement |
 | `progress.csv` | Score and time spent after each round |
 | `frontier.csv` | The tradeoff curve so far |
+| `transcript.jsonl` | The conversation, for language model runs only |
 
 ## Writing a new proposer
 

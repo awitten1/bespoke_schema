@@ -1,5 +1,6 @@
-# The ClickHouse server used for every experiment.
+# ClickHouse for local development. On a server, use scripts/clickhouse.sh instead.
 # The version is pinned by digest because small version changes can alter query plans.
+# Keep it the same as VERSION in scripts/clickhouse.sh.
 services:
   clickhouse:
     image: clickhouse/clickhouse-server:26.8.68.13@sha256:9205f6c71a82f334da021f0cabfd8cfab1bdb0e5c249d36dbfc6d99f3801bceb

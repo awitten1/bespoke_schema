@@ -4,6 +4,12 @@
 
 seed = 20261217
 
+# Large tables to shrink for practice runs. Rows are chosen by this column, so an order and its
+# line items are kept or dropped together. Tables not listed are copied whole.
+[practice_keys]
+lineitem = "l_orderkey"
+orders = "o_orderkey"
+
 [templates.discount_cost]
 weight = 1.0
 parameters = [

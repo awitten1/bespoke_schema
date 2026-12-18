@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from bespoke_schema.model.structure import Table
 
-Split = Literal["train", "check", "test"]
+Split = Literal["train", "check", "test", "practice"]
 Binding = Mapping[str, Any]  # one value for each parameter of a template
 
 
@@ -20,5 +20,5 @@ class Template:
 
 @dataclass(frozen=True)
 class Workload:
-    base_tables: Mapping[str, Table]  # the original layouts, keyed by name
+    base_tables: Mapping[str, Table]  # the original tables, keyed by name
     templates: Mapping[str, Template]

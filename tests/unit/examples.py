@@ -9,11 +9,11 @@ BODY = "(x UInt8) ENGINE = MergeTree ORDER BY x"
 
 
 def template(name: str, sql: str, weight: float = 1.0) -> Template:
-    return Template(name, sql, weight, {"train": (), "check": (), "test": ()})
+    return Template(name, sql, weight, {"train": (), "check": (), "test": (), "practice": ()})
 
 
 WORKLOAD = Workload(
-    base_tables={name: Table(name, BODY, "", replaces=name) for name in ("sales", "products")},
+    base_tables={name: Table(name, BODY, "") for name in ("sales", "products")},
     templates={
         "totals": template("totals", "SELECT sum(x) FROM {{sales}} WHERE x = {x:UInt8}"),
         "brands": template(
@@ -33,7 +33,3 @@ def measured(template_name: str, milliseconds: float, *requires: str) -> Measure
 
 def view(name: str) -> Table:
     return Table(name, BODY, "SELECT x FROM {{sales}}")
-
-
-def layout(name: str, replaces: str) -> Table:
-    return Table(name, BODY, f"SELECT * FROM {{{{{replaces}}}}}", replaces=replaces)

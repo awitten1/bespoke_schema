@@ -9,7 +9,7 @@ from collections.abc import Iterable, Mapping
 from bespoke_schema.engine.names import referenced_tables
 from bespoke_schema.model.proposal import Proposal
 from bespoke_schema.model.query_option import QueryOption
-from bespoke_schema.model.structure import Structure, Table, base_table_of, with_hosts
+from bespoke_schema.model.structure import Projection, SkipIndex, Structure, Table, with_hosts
 from bespoke_schema.model.workload import Workload
 
 
@@ -21,25 +21,28 @@ def options_to_measure(
 ) -> list[QueryOption]:
     candidates = list(proposal.options)
     for structure in proposal.structures:
-        base = base_table_of(structure, known)
-        if base is not None:
-            candidates += _original_queries(structure, base, workload)
-        elif not isinstance(structure, Table):
-            candidates += _queries_on_view(structure, [*earlier_options, *proposal.options])
+        if isinstance(structure, Table):
+            continue  # only queries written for a new table can use it
+        if structure.host in workload.base_tables:
+            candidates += _original_queries(structure, workload)
+        else:
+            candidates += _queries_reading_host(structure, [*earlier_options, *proposal.options])
     return list(dict.fromkeys(candidates))  # drop duplicates, keep order
 
 
-def _original_queries(structure: Structure, base: str, workload: Workload) -> list[QueryOption]:
-    """A new layout, projection or index on a base table may speed up the original SQL."""
+def _original_queries(add_on: Projection | SkipIndex, workload: Workload) -> list[QueryOption]:
+    """A projection or index on a base table may speed up the original SQL."""
     return [
-        QueryOption(template.name, template.sql, frozenset({structure.name}))
+        QueryOption(template.name, template.sql, frozenset({add_on.name}))
         for template in workload.templates.values()
-        if base in referenced_tables(template.sql)
+        if add_on.host in referenced_tables(template.sql)
     ]
 
 
-def _queries_on_view(add_on: Structure, options: list[QueryOption]) -> list[QueryOption]:
-    """A projection or index on a view may speed up queries that already read that view."""
+def _queries_reading_host(
+    add_on: Projection | SkipIndex, options: list[QueryOption]
+) -> list[QueryOption]:
+    """A projection or index on a new table may speed up queries that already read that table."""
     return [
         QueryOption(option.template, option.sql, option.requires | {add_on.name})
         for option in options

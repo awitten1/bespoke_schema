@@ -1,13 +1,15 @@
 """Draws parameter values for templates.
 
 Each sampler fills one parameter, or a pair such as the start and end of a range. Samplers also
-list edge cases, which make the correctness check stricter than random values alone.
+list edge cases, which make the correctness check stricter than random values alone. Edge cases
+include values the sampler never draws, because a rewritten query must work for any value.
 """
 
 import random
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import Decimal
 from typing import Any, Protocol
 
 from bespoke_schema.model.workload import Binding, Split
@@ -32,7 +34,8 @@ class UniformInt:
         return {self.name: random_source.randint(self.low, self.high)}
 
     def edge_cases(self) -> list[Binding]:
-        return [{self.name: self.low}, {self.name: self.high}]
+        values = (self.low, self.high, max(self.low - 1, 0), self.high + 1)
+        return [{self.name: value} for value in values]
 
 
 @dataclass(frozen=True)
@@ -44,7 +47,8 @@ class Choice:
         return {self.name: random_source.choice(self.values)}
 
     def edge_cases(self) -> list[Binding]:
-        return [{self.name: self.values[0]}, {self.name: self.values[-1]}]
+        first, last = self.values[0], self.values[-1]
+        return [{self.name: value} for value in (first, last, *_values_not_in(self.values))]
 
 
 @dataclass(frozen=True)
@@ -58,7 +62,13 @@ class IntRange:
         return dict(zip(self.names, ends, strict=True))
 
     def edge_cases(self) -> list[Binding]:
-        pairs = [(self.low, self.high), (self.low, self.low), (self.high, self.high)]
+        pairs = [
+            (self.low, self.high),
+            (self.low, self.low),
+            (self.high, self.high),
+            (self.high, self.low),  # start after end
+            (self.high + 1, self.high + 1),  # beyond every drawn value
+        ]
         return [dict(zip(self.names, pair, strict=True)) for pair in pairs]
 
 
@@ -79,10 +89,24 @@ class DateRange:
     def edge_cases(self) -> list[Binding]:
         everything = (self.earliest, self.latest)
         single_day = (self.earliest, self.earliest)
-        nothing = (self.latest + timedelta(days=1000), self.latest + timedelta(days=1001))
+        later = (self.latest + timedelta(days=1000), self.latest + timedelta(days=1001))
+        earlier = (self.earliest - timedelta(days=1001), self.earliest - timedelta(days=1000))
+        reversed_range = (self.latest, self.earliest)
         return [
-            dict(zip(self.names, pair, strict=True)) for pair in (everything, single_day, nothing)
+            dict(zip(self.names, pair, strict=True))
+            for pair in (everything, single_day, later, earlier, reversed_range)
         ]
+
+
+def _values_not_in(values: Sequence[Any]) -> list[Any]:
+    """Values of the same type that are missing from `values`, which a query must also handle."""
+    first, last = values[0], values[-1]
+    if isinstance(first, str):
+        return ["", "not a real value"]
+    if isinstance(first, (int, float, Decimal)) and not isinstance(first, bool):
+        step = (values[1] - first) if len(values) > 1 else 1
+        return [last + step, first - step]
+    return []
 
 
 def sample_splits(
@@ -94,10 +118,16 @@ def sample_splits(
     for split, count in counts.items():
         random_source = random.Random(f"{seed}-{split}")
         bindings = [_draw_new(samplers, random_source, used) for _ in range(count)]
-        if split == "check":
+        if split in ("check", "practice"):
             bindings += _edge_case_bindings(samplers, random_source)
         splits[split] = tuple(bindings)
     return splits
+
+
+def sample_independently(samplers: Sequence[Sampler], count: int, seed: str) -> list[Binding]:
+    """Draw bindings without avoiding repeats, so common values show up more often."""
+    random_source = random.Random(seed)
+    return [_draw_all(samplers, random_source) for _ in range(count)]
 
 
 def _draw_new(

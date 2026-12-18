@@ -5,7 +5,10 @@ What exists today, and where to find it. For setup and commands, see the
 
 **Working:** load data, and run a multi-round search using handwritten proposals.
 
-**Not written yet:** the rules baseline and the LLM proposer. Nothing calls an LLM.
+**Works, but not yet run with a real model in its current form:** the LLM proposer, which submits one
+complete design for one storage limit per run.
+
+**Not written yet:** the rules baseline.
 
 ## How the pieces fit together
 
@@ -17,13 +20,14 @@ propose/   |------------------ evaluate/ ----------------|  optimize/  evaluate/
 ```
 
 `evaluate/` tests ideas on a real database. `optimize/` picks the best combinations from the
-results, and `evaluate/` then builds and measures those complete designs.
+results, and `evaluate/` then builds and measures those complete designs. The LLM submits complete
+designs itself, so those go straight from validate to verify.
 
 ## Directory structure
 
 ```
 src/bespoke_schema/
-├── cli.py                 the commands: load, evaluate, search, noise
+├── cli.py                 the commands: load, evaluate, search, interrogate, noise
 ├── config.py              settings, read from a TOML file such as configs/dev.toml
 ├── search.py              the search loop
 ├── budget.py              tracks the database time a search has spent
@@ -31,7 +35,7 @@ src/bespoke_schema/
 ├── report.py              formats results as text for the terminal
 │
 ├── model/                 the data types every other directory uses
-│   ├── structure.py       Table, Projection, SkipIndex: things that take up storage
+│   ├── structure.py       Table, Projection, SkipIndex: things we add to speed up queries
 │   ├── query_option.py    QueryOption: one way to answer a query
 │   ├── proposal.py        Proposal: a batch of ideas, and how to read one from a file
 │   ├── workload.py        Workload and Template: base tables and parameterized queries
@@ -46,6 +50,7 @@ src/bespoke_schema/
 │   ├── client.py          sends SQL; returns rows, server time and data read
 │   ├── names.py           fills in {{table}} placeholders
 │   ├── setup.py           creates the databases and restricted users
+│   ├── logs.py            wipes ClickHouse's logs before a language model run
 │   └── users.sql          what each restricted user may do
 │
 ├── evaluate/              turns a proposal into measurements we can trust
@@ -55,6 +60,7 @@ src/bespoke_schema/
 │   ├── checker.py         compares answers with the original query
 │   ├── measurer.py        times queries over many parameter values
 │   ├── evaluator.py       runs the steps above, for proposals and complete designs
+│   ├── practice.py        tries ideas on a small sample, and estimates full sizes
 │   ├── cache.py           reuses earlier measurements
 │   └── setup.py           connects these modules using a config
 │
@@ -64,7 +70,16 @@ src/bespoke_schema/
 │
 └── propose/               where ideas come from
     ├── base.py            what a proposer sees (SearchState) and returns (Proposal)
-    └── scripted.py        plays back handwritten proposals, one per round
+    ├── scripted.py        plays back handwritten proposals, one per round
+    └── llm/               a language model asks questions, then submits a complete design
+        ├── proposer.py        runs the conversation and enforces its limits
+        ├── prompts.py         all the text we write for the model, and nothing else
+        ├── opening_message.py fills in the first message from the workload
+        ├── tools.py           defines the tools the model can call, and their inputs
+        ├── submission.py      turns what the model submits into a proposal
+        ├── questions.py       runs the model's queries and practice runs
+        ├── claude.py          calls the API and adds up the cost
+        └── transcript.py      saves the conversation
 ```
 
 ## Where to start reading
@@ -80,4 +95,4 @@ src/bespoke_schema/
 | Location | Purpose |
 |---|---|
 | `propose/rules/` | Baseline that generates ideas from fixed rules |
-| `propose/llm/` | Prompts, tools and conversation loop for the LLM |
+| `propose/llm/` | A version that also learns from measurements, over several rounds |

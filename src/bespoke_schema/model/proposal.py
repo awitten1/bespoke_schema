@@ -7,14 +7,18 @@ from pathlib import Path
 from typing import Any
 
 from bespoke_schema.model.query_option import QueryOption
+from bespoke_schema.model.results import Design
 from bespoke_schema.model.structure import Projection, SkipIndex, Structure, Table
 
 
 @dataclass(frozen=True)
 class Proposal:
+    """If `designs` is empty, the solver combines the structures and options into designs."""
+
     structures: tuple[Structure, ...]
     options: tuple[QueryOption, ...] = ()
     rationale: str = ""
+    designs: tuple[Design, ...] = ()
 
 
 def read_proposal(path: Path) -> Proposal:
@@ -38,7 +42,10 @@ def proposal_from_dict(content: Mapping[str, Any]) -> Proposal:
 
 
 def proposal_to_dict(proposal: Proposal) -> dict[str, Any]:
-    """The reverse of `proposal_from_dict`, with the same layout as a proposal file."""
+    """The reverse of `proposal_from_dict`, with the same layout as a proposal file.
+
+    Files cannot contain designs, so those are left out.
+    """
 
     def entries(kind: type) -> list[dict[str, Any]]:
         return [asdict(s) for s in proposal.structures if isinstance(s, kind)]

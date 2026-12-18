@@ -58,8 +58,6 @@ class Builder:
             if isinstance(table, Table) and table.name not in self._base_tables:
                 full_name = self._create_table(table)
                 table_names[table.name] = full_name
-                if table.replaces:  # queries written for the base table now read this layout
-                    table_names[table.replaces] = full_name
                 sizes[table.name] = self._size_of(full_name)
         for add_on in add_ons:
             sizes[add_on.name] = self._create_add_on(add_on)

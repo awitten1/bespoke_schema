@@ -6,18 +6,17 @@ This turns an idea into a size and a set of query times. The code is in
 ## 1. Validate
 
 Simple mistakes are caught before any SQL runs: invalid or repeated names, unknown tables or
-parameters, views that no query reads, or a query that needs two layouts of the same table. Messages
-say how to fix the problem, because a language model will read them. If there is any problem, nothing
-in the proposal is evaluated.
+parameters, or new tables that no query reads. Messages say how to fix the problem,
+because a language model will read them. If there is any problem, nothing in the proposal is evaluated.
 
 ## 2. Plan
 
 The proposer lists its rewritten queries, but some structures can help queries that nobody rewrote.
 The planner adds these automatically:
 
-- For a new layout, or a projection or index on a base table: the original query of every template
-  that reads that table.
-- For a projection or index on a view: every known query that reads that view.
+- For a projection or index on a base table: the original query of every template that reads that
+  table.
+- For a projection or index on a new table: every known query that reads that table.
 
 Options that need the same structures are then grouped to share one build.
 
@@ -31,14 +30,11 @@ are added to a copy that shares its files, so the copy itself takes almost no ti
 
 ## 4. Check
 
-A fast wrong answer is worthless, so two things are checked:
+A fast wrong answer is worthless. Every query must return the same rows, in the same order, as the
+original query. This is tested with random parameter values and with edge cases, such as a range that
+matches nothing. It also catches new tables that lost rows or precision the query needs.
 
-- **Queries** must return the same rows, in the same order, as the original query. This is tested with
-  random parameter values and with edge cases, such as a range that matches nothing.
-- **Layouts** must keep every row and column of the base table. Smaller data types are fine if no value
-  changes.
-
-One mismatch rejects the query or layout and records why. Passing is strong evidence, but not proof,
+One mismatch rejects the query and records why. Passing is strong evidence, but not proof,
 that two queries are equivalent.
 
 ## 5. Measure
@@ -59,5 +55,5 @@ Delete the folder to measure everything again.
 
 Generated SQL runs as a restricted database user called `builder`. It can read the original tables but
 only write to `scratch`, and it has no access to files, URLs or other servers. A second user,
-`explorer`, is ready for the language model's questions. It can only read, with limits on time, memory
-and result size. Both are defined in `src/bespoke_schema/engine/users.sql`.
+`explorer`, runs the language model's questions. It can only read, with
+limits on time and memory. Both are defined in `src/bespoke_schema/engine/users.sql`.

@@ -1,4 +1,4 @@
-rationale = "Build on round 1: speed up brand_price_profile on the new lineitem layout."
+rationale = "Build on round 1: speed up brand_price_profile on the sorted copy of lineitem."
 
 [[projections]]
 name = "profile_by_discount"

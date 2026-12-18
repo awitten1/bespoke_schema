@@ -1,4 +1,4 @@
-"""Confirms that a design returns the same answers as the original tables and queries.
+"""Confirms that a design returns the same answers as the original queries.
 
 Agreement on many parameter values is strong evidence, not a proof of equivalence.
 """
@@ -9,7 +9,6 @@ from typing import Any
 
 from bespoke_schema.engine.client import ClickHouse
 from bespoke_schema.engine.names import fill_names
-from bespoke_schema.model.structure import Table
 from bespoke_schema.model.workload import Binding, Template
 
 FLOAT_TOLERANCE = 1e-9
@@ -42,24 +41,6 @@ class Checker:
                     f"Wrong result for {describe(binding)}: expected {preview(expected)}, "
                     f"got {preview(actual)}"
                 )
-        return None
-
-    def find_layout_problem(self, layout: Table, full_name: str) -> str | None:
-        """Check that a new layout of a base table kept every row and column."""
-        source = self._source_names[layout.replaces]
-        database, table = source.split(".")
-        columns = self._clickhouse.query(
-            "SELECT name, type FROM system.columns "
-            "WHERE database = {database:String} AND table = {table:String}",
-            {"database": database, "table": table},
-        ).rows
-        # Casting to the original types lets a layout use narrower types if nothing is lost.
-        casts = ", ".join(f"CAST({name}, '{kind}')" for name, kind in columns)
-        fingerprint = f"SELECT count(), sum(cityHash64({casts})) FROM "
-        if self._clickhouse.query(fingerprint + source).rows != (
-            self._clickhouse.query(fingerprint + full_name).rows
-        ):
-            return f"Its contents differ from '{layout.replaces}'. Keep every row and column."
         return None
 
     def _expected_rows(self, template: Template, binding: Binding) -> list[tuple]:

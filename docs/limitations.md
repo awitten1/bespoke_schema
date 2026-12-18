@@ -2,12 +2,17 @@
 
 ## Not built yet
 
-- The **rules baseline** and the **language model proposer**. Nothing calls a language model today.
+- The **rules baseline**.
+- **Good results from a real language model.** One real run has been done, with earlier instructions.
+  The model asked 2 questions and proposed 1 structure.
+- **Feedback for the language model.** It makes one submission and does not learn from measurements.
 - **Final results on the test split.** Curves currently come from the train split.
 - A **new benchmark** that language models have not seen.
 
 ## Deliberate simplifications
 
+- **Base tables never change.** Better compression or sort orders for the base tables themselves are out
+  of scope, even where they would save both space and time.
 - **The data never changes.** The cost of keeping views, projections and indexes up to date is ignored.
   Build time counts against the search budget, but not against a design.
 - **Queries run one at a time**, with data already in memory. Results may differ under heavy load or when
@@ -20,15 +25,14 @@
 - **Predictions ignore interactions** between structures. Verification corrects this, but only for the
   designs that are verified. A good design with a poor prediction can be missed.
 - **Timings are noisy.** Repeated measurements on the development laptop varied by about 2%, and they
-  drifted by more between sessions. The same scripted search scored 2.567 and 2.531 in two runs. Run
+  drifted by more between sessions. Two runs of the same scripted search scored
+  about 1.4% apart. Run
   `bespoke-schema noise` to check your machine, and repeat searches before trusting small differences.
 - **The best design found is not always the best possible.** The solver is exact, but only for the ideas
   it was given.
 
 ## Gaps to be aware of
 
-- **Smaller but slower designs are not pursued**, because they add nothing to the score. Someone willing
-  to give up speed for less storage will not see those options.
 - **Only one command can run at a time**, because all of them use the same `scratch` database.
 - **An interrupted search cannot be resumed**, although its finished rounds are saved and cached.
 - **Large data needs more work.** Data is generated in one step and each table is loaded as one file,

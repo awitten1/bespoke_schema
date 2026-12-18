@@ -1,0 +1,52 @@
+# Round 1 of a three-round example. Run all of it with:
+#   uv run bespoke-schema search workloads/tpch/example_search/*.toml
+
+rationale = "Add a narrow copy of lineitem, sorted for date ranges, that two queries share."
+
+[[tables]]
+name = "lineitem_by_ship_date"
+create_body = """
+(
+    l_orderkey      Int64 CODEC(Delta, ZSTD),
+    l_partkey       Int32,
+    l_quantity      Decimal(15, 2) CODEC(ZSTD),
+    l_extendedprice Decimal(15, 2) CODEC(ZSTD),
+    l_discount      Decimal(15, 2) CODEC(ZSTD),
+    l_shipdate      Date CODEC(Delta, ZSTD)
+)
+ENGINE = MergeTree
+ORDER BY (l_shipdate, l_orderkey)
+"""
+populate_sql = """
+SELECT l_orderkey, l_partkey, l_quantity, l_extendedprice, l_discount, l_shipdate
+FROM {{lineitem}}
+"""
+
+[[options]]
+template = "discount_cost"
+requires = ["lineitem_by_ship_date"]
+sql = """
+SELECT sum(l_extendedprice * l_discount) AS discount_cost
+FROM {{lineitem_by_ship_date}}
+WHERE toYear(l_shipdate) = {year:UInt16}
+  AND l_discount = {discount:Decimal(15, 2)}
+  AND l_quantity < {max_quantity:UInt8}
+"""
+
+[[options]]
+template = "brand_price_profile"
+requires = ["lineitem_by_ship_date"]
+sql = """
+SELECT
+    p_brand,
+    quantileExact(0.5)(l_extendedprice) AS median_price,
+    uniqExact(l_orderkey) AS orders
+FROM {{lineitem_by_ship_date}} AS lineitem
+JOIN {{part}} AS part ON p_partkey = l_partkey
+WHERE l_shipdate BETWEEN {start:Date} AND {end:Date}
+  AND l_quantity BETWEEN {min_quantity:UInt8} AND {max_quantity:UInt8}
+  AND p_size BETWEEN {min_size:UInt8} AND {max_size:UInt8}
+  AND l_discount >= {min_discount:Decimal(15, 2)}
+GROUP BY p_brand
+ORDER BY p_brand
+"""

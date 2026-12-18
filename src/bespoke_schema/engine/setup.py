@@ -8,7 +8,7 @@ from bespoke_schema.engine.names import fill_names
 
 
 def create_databases_and_users(admin: ClickHouse, server: ServerConfig) -> None:
-    for database in (server.source_database, server.scratch_database):
+    for database in server.databases:
         admin.command(f"CREATE DATABASE IF NOT EXISTS {database}")
 
     script = files("bespoke_schema.engine").joinpath("users.sql").read_text()
@@ -17,6 +17,7 @@ def create_databases_and_users(admin: ClickHouse, server: ServerConfig) -> None:
         {
             "source": server.source_database,
             "scratch": server.scratch_database,
+            "practice": server.practice_database,
             "builder_password": password_for("builder"),
             "explorer_password": password_for("explorer"),
         },

@@ -8,9 +8,11 @@ from pathlib import Path
 import pytest
 from examples import WORKLOAD, measured, option, view
 
+from bespoke_schema.budget import Budget
 from bespoke_schema.config import SearchConfig
 from bespoke_schema.model.proposal import Proposal
 from bespoke_schema.model.results import (
+    Design,
     Evaluation,
     MeasuredOption,
     Pool,
@@ -18,6 +20,7 @@ from bespoke_schema.model.results import (
     VerifiedDesign,
 )
 from bespoke_schema.propose.scripted import ScriptedProposer
+from bespoke_schema.report import format_frontier, format_round
 from bespoke_schema.run_store import RunStore
 from bespoke_schema.search import Search
 
@@ -53,9 +56,9 @@ class FakeEvaluator:
         failed = self._verification_fails and not is_original
         return VerifiedDesign(
             design=design,
-            storage_bytes=design.storage_bytes,
+            storage_bytes=design.storage_bytes or 30_720,
             latencies={},
-            time_ms=math.inf if failed else design.time_ms * self.slowdown,
+            time_ms=math.inf if failed else (design.time_ms or 50) * self.slowdown,
             rejections=(Rejection("totals", "broke"),) if failed else (),
             seconds=10,
         )
@@ -63,7 +66,9 @@ class FakeEvaluator:
 
 def run(*proposals, evaluator=None, budget_minutes=30.0, max_rounds=20, after_round=None):
     settings = SearchConfig(budget_minutes, max_rounds, 3, Path("unused"))
-    search = Search(WORKLOAD, evaluator or FakeEvaluator(), settings, ("source",))
+    search = Search(
+        WORKLOAD, evaluator or FakeEvaluator(), settings, ("source",), Budget(budget_minutes * 60)
+    )
     return search.run(ScriptedProposer(proposals), after_round or (lambda state: None))
 
 
@@ -77,7 +82,7 @@ def test_a_good_idea_improves_the_curve():
 def test_an_invalid_proposal_is_reported_and_the_search_continues():
     state, _ = run(INVALID, GOOD)
     first, second = state.rounds
-    assert "no option reads this view" in first.problems[0]
+    assert "no option reads this table" in first.problems[0]
     assert first.seconds_spent == {} and "unused" not in state.pool.structures
     assert second.problems == () and second.verified
 
@@ -121,7 +126,7 @@ def test_timing_drift_does_not_look_like_a_slower_design():
             return super().propose(state)
 
     settings = SearchConfig(30, 20, 3, Path("unused"))
-    search = Search(WORKLOAD, evaluator, settings, ("source",))
+    search = Search(WORKLOAD, evaluator, settings, ("source",), Budget(30 * 60))
     state, _ = search.run(SlowsDownAfterTheStart([GOOD]), lambda state: None)
     assert state.rounds[0].verified[0].time_ratio == pytest.approx(0.55)
 
@@ -143,7 +148,7 @@ def test_saved_files_show_what_happened_in_each_round(tmp_path):
         return json.loads((store.directory / name).read_text())
 
     assert read("run.json")["stopped_because"] == reason
-    assert "no option reads this view" in read("round_01.json")["problems"][0]
+    assert "no option reads this table" in read("round_01.json")["problems"][0]
     second = read("round_02.json")
     assert second["proposal"]["rationale"] == "a fast view"
     assert second["verified"][0]["rejections"][0]["reason"] == "broke"
@@ -151,3 +156,22 @@ def test_saved_files_show_what_happened_in_each_round(tmp_path):
     progress = list(csv.DictReader((store.directory / "progress.csv").open()))
     assert [row["seconds_spent"] for row in progress] == ["0.0", "30.0"]
     assert len(list(csv.DictReader((store.directory / "frontier.csv").open()))) == 1
+
+
+def test_submitted_designs_are_measured_exactly_as_they_are(tmp_path):
+    options = {"totals": READS_V, "brands": option("brands", "sales", "products")}
+    kept = frozenset({"sales", "products", "v"})
+    small, same = (Design(kept, options, storage_limit=limit) for limit in (1.25, 2.0))
+    evaluator = FakeEvaluator()
+    store = RunStore(tmp_path, "test", {})
+    proposal = Proposal((view("v"),), (READS_V,), designs=(small, same))
+    state, _ = run(proposal, evaluator=evaluator, after_round=store.save_round)
+
+    only_round = state.rounds[0]
+    assert only_round.problems == () and only_round.evaluation == Evaluation()
+    assert [p.result.design for p in only_round.verified] == [small]  # the repeat is not rebuilt
+    assert only_round.seconds_spent == {"verify": 20}
+    saved = json.loads((store.directory / "round_01.json").read_text())["verified"][0]
+    assert saved["storage_limit"] == 1.25 and saved["predicted_time_ms"] is None
+    report = format_round(state) + format_frontier(state.frontier, WORKLOAD.base_tables)
+    assert "(limit 1.25x, exceeded)" in report

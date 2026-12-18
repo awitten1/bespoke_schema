@@ -59,12 +59,17 @@ class Pool:
 
 @dataclass(frozen=True)
 class Design:
-    """A complete answer: which structures to keep, and which query answers each template."""
+    """A complete answer: which structures to keep, and which query answers each template.
 
-    structures: frozenset[str]
+    The solver predicts what its designs cost. A proposer's own designs have a storage limit
+    instead, which is the size they were meant to fit.
+    """
+
+    structures: frozenset[str]  # includes every base table
     options: Mapping[str, QueryOption]  # keyed by template name
-    storage_bytes: int
-    time_ms: float  # weighted total over templates
+    storage_bytes: int | None = None  # predicted
+    time_ms: float | None = None  # predicted weighted total over templates
+    storage_limit: float | None = None  # relative to the base tables, such as 1.25
 
     @property
     def key(self) -> tuple:

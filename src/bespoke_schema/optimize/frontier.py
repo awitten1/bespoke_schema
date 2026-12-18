@@ -28,18 +28,10 @@ def solve_frontier(pool: Pool, workload: Workload, steps: int = 20) -> list[Desi
 
 
 def storage_limits(pool: Pool, workload: Workload, steps: int) -> list[float]:
-    """Evenly spaced limits on a log scale, plus the exact size of the original design."""
+    """Evenly spaced limits on a log scale, from the base tables alone up to the maximum."""
     original = sum(pool.sizes[name] for name in workload.base_tables)
-    smallest = sum(
-        min(
-            pool.sizes[name]
-            for name, structure in pool.structures.items()
-            if getattr(structure, "replaces", None) == base
-        )
-        for base in workload.base_tables
-    )
-    growth = (original * MAX_STORAGE_RATIO / smallest) ** (1 / (steps - 1))
-    return sorted([*(smallest * growth**step for step in range(steps)), original])
+    growth = MAX_STORAGE_RATIO ** (1 / (steps - 1))
+    return [original * growth**step for step in range(steps)]
 
 
 def keep_best_tradeoffs(designs: Iterable[Design]) -> list[Design]:

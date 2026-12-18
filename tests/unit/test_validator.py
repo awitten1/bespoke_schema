@@ -1,8 +1,11 @@
+from dataclasses import replace
+
 import pytest
-from examples import BODY, WORKLOAD, layout, option, view
+from examples import BODY, WORKLOAD, option, view
 
 from bespoke_schema.evaluate.validator import find_problems
 from bespoke_schema.model.proposal import Proposal
+from bespoke_schema.model.results import Design
 from bespoke_schema.model.structure import Projection, Table
 
 VIEW_OPTION = option("totals", "v", sql="SELECT x FROM {{v}} WHERE x = {x:UInt8}")
@@ -27,21 +30,15 @@ def test_structures_may_build_on_earlier_rounds():
     ("structures", "options", "expected"),
     [
         ([view("Bad-Name")], [], "not a valid name"),
-        ([layout("sales", "sales")], [], "already used"),
-        ([layout("l", "nothing")], [], "not a base table"),
-        ([Table("l", "(x UInt8) ENGINE = SummingMergeTree ORDER BY x", "", "sales")], [], "ENGINE"),
-        ([Table("l", BODY, "SELECT * FROM {{v}}", "sales")], [], "only read base tables"),
-        ([Table("l", BODY, "SELECT {x:UInt8}", "sales")], [], "cannot use query parameters"),
+        ([view("sales")], [], "already used"),
+        ([Table("l", "(x UInt8) ENGINE = SummingMergeTree ORDER BY x", "")], [], "ENGINE"),
+        ([Table("l", BODY, "SELECT * FROM {{v}}")], [], "only read base tables"),
+        ([Table("l", BODY, "SELECT {x:UInt8}")], [], "cannot use query parameters"),
         ([Projection("p", "nowhere", "SELECT x")], [], "not a known table"),
-        ([view("v")], [], "no option reads this view"),
+        ([view("v")], [], "no option reads this table"),
         ([], [option("missing")], "no such template"),
         ([], [option("totals", "ghost")], "unknown structures ghost"),
         ([], [option("totals", sql="SELECT 1 FROM {{v}}")], "does not list them in requires"),
-        (
-            [layout("l", "sales")],
-            [option("totals", "l", "sales")],
-            "keeps only one layout per base table",
-        ),
         (
             [Projection("p", "sales", "SELECT x")],
             [option("totals", "p", sql="SELECT 1 FROM {{p}}")],
@@ -53,3 +50,29 @@ def test_structures_may_build_on_earlier_rounds():
 )
 def test_each_mistake_gets_a_helpful_message(structures, options, expected):
     assert any(expected in problem for problem in problems(*structures, options=options))
+
+
+def test_queries_cannot_change_settings():
+    cached = option("totals", "sales", sql="SELECT 1 FROM {{sales}} SETTINGS use_query_cache = 1")
+    assert any("remove SETTINGS" in problem for problem in problems(options=[cached]))
+
+
+@pytest.mark.parametrize(
+    ("kept", "expected"),
+    [
+        ({"v", "p"}, None),
+        ({"ghost"}, "lists unknown structures ghost"),
+        ({"p"}, "its queries read v. Add them"),
+        ({"v", "w"}, "pays for w, but none of its queries read it"),
+        ({"v", "q"}, "includes q, but not its host w"),
+    ],
+)
+def test_designs_must_fit_together(kept, expected):
+    structures = (view("v"), view("w"), Projection("p", "v", "SELECT x"))
+    structures += (Projection("q", "w", "SELECT x"),)
+    reads_w = option("totals", "w", sql="SELECT x FROM {{w}}")
+    design = Design(frozenset(kept | set(WORKLOAD.base_tables)), {"totals": VIEW_OPTION})
+    design = replace(design, storage_limit=1.5)
+    proposal = Proposal(structures, (VIEW_OPTION, reads_w), designs=(design,))
+    found = find_problems(proposal, WORKLOAD, {}, ())
+    assert found == [] if expected is None else any(expected in problem for problem in found)

@@ -1,0 +1,55 @@
+# Settings for the CloudLab server (c220g5: 40 threads, 187 GB of memory), at TPC-H scale 50.
+
+[server]
+host = "127.0.0.1"
+port = 18123
+source_database = "source"     # original tables, never modified after loading
+scratch_database = "scratch"   # candidate structures, emptied after every build
+practice_database = "practice" # a small sample of the source, for cheap trial runs
+
+[workload]
+directory = "workloads/tpch"
+scale_factor = 50.0            # about 300 million lineitem rows
+data_directory = "data"
+practice_fraction = 0.02       # share of the large tables to copy into the practice database
+query_history_runs = 3000      # made-up past queries, so the language model can study parameters
+
+[samples]                      # parameter settings drawn per template
+train = 6                      # measured during the search
+check = 10                     # used only to compare results with the original query
+test = 12                      # used only for final reported numbers
+practice = 10                  # like check, but for practice runs, which the language model can see
+
+[measurement]
+repeats = 5
+max_threads = 4
+timeout_seconds = 120          # original queries take several seconds at this scale
+
+[search]
+budget_minutes = 240           # database time for questions and verifying, not wall-clock time
+max_rounds = 20                # also stops a proposer that only sends invalid proposals
+runs_directory = "runs"
+
+[llm]                          # used only by the `interrogate` command, which costs money
+model = "claude-sonnet-5-5"
+effort = "medium"              # low, medium, high, xhigh or max
+max_output_tokens = 32000      # per reply, including thinking
+max_questions = 100            # queries and practice runs
+max_question_minutes = 30      # database time for answering questions
+max_dollars = 3.0              # checked before every reply, so one reply can run over
+storage_limit = 1.25           # total storage allowed, relative to the base tables
+
+# Dollars per million tokens. A model needs an entry here before it can be used.
+[llm.prices.claude-sonnet-5-5]
+input = 2.00
+cache_write = 2.50
+cache_read = 0.10
+output = 10.00
+
+[llm.prices.claude-haiku-5-5]
+input = 0.10
+cache_write = 0.125
+cache_read = 0.01
+output = 0.50
+long_prompt_tokens = 100_000   # every price is multiplied for prompts longer than this
+long_prompt_multiplier = 5

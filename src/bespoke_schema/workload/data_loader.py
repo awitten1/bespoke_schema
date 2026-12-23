@@ -1,5 +1,6 @@
 """Creates the source data: generate TPC-H with DuckDB, then load it into ClickHouse."""
 
+import shutil
 from pathlib import Path
 
 import duckdb
@@ -14,6 +15,7 @@ from bespoke_schema.workload.loader import (
 )
 
 QUERY_HISTORY = "query_history"  # stored with the source tables, but not one of them
+ROWS_PER_FILE = 10_000_000  # each file is sent as one insert, and a very large insert times out
 
 
 def load_source_data(admin: ClickHouse, config: Config) -> dict[str, int]:
@@ -26,7 +28,8 @@ def load_source_data(admin: ClickHouse, config: Config) -> dict[str, int]:
     for name, table in tables.items():
         full_name = f"{config.server.source_database}.{name}"
         admin.command(f"CREATE TABLE {full_name} {table.create_body}")
-        admin.insert_parquet(full_name, parquet_files[name])
+        for path in parquet_files[name]:
+            admin.insert_parquet(full_name, path)
         admin.command(f"OPTIMIZE TABLE {full_name} FINAL")
         row_counts[name] = admin.query(f"SELECT count() FROM {full_name}").rows[0][0]
     return row_counts
@@ -73,25 +76,36 @@ def load_query_history(admin: ClickHouse, config: Config) -> None:
     admin.insert_rows(table, ("template", "parameters"), rows)
 
 
-def generate_parquet(config: Config, table_names: list[str]) -> dict[str, Path]:
-    """Write one Parquet file per table, reusing files from an earlier run."""
+def generate_parquet(config: Config, table_names: list[str]) -> dict[str, list[Path]]:
+    """Write each table as a folder of Parquet files, reusing folders from an earlier run."""
     scale = config.workload.scale_factor
     directory = config.workload.data_directory / config.workload.directory.name / f"scale_{scale:g}"
-    paths = {name: directory / f"{name}.parquet" for name in table_names}
-    if all(path.exists() for path in paths.values()):
-        return paths
+    folders = {name: directory / name for name in table_names}
+    if not all(folder.exists() for folder in folders.values()):
+        directory.mkdir(parents=True, exist_ok=True)
+        generator_file = directory / "generator.duckdb"  # on disk, so large scales fit in memory
+        generator_file.unlink(missing_ok=True)  # left behind if an earlier run was interrupted
+        with duckdb.connect(str(generator_file)) as connection:
+            connection.execute("INSTALL tpch; LOAD tpch")
+            connection.execute(f"CALL dbgen(sf = {scale})")
+            for name, folder in folders.items():
+                _write_table(connection, name, folder)
+        generator_file.unlink()
+    return {name: sorted(folder.glob("*.parquet")) for name, folder in folders.items()}
 
-    directory.mkdir(parents=True, exist_ok=True)
-    generator_file = directory / "generator.duckdb"  # on disk, so large scales fit in memory
-    with duckdb.connect(str(generator_file)) as connection:
-        connection.execute("INSTALL tpch; LOAD tpch")
-        connection.execute(f"CALL dbgen(sf = {scale})")
-        for name, path in paths.items():
-            unfinished = path.with_suffix(".partial")
-            connection.execute(f"COPY {name} TO '{unfinished}' (FORMAT parquet)")
-            unfinished.rename(path)
-    generator_file.unlink()
-    return paths
+
+def _write_table(connection: duckdb.DuckDBPyConnection, name: str, folder: Path) -> None:
+    """Write one table as numbered files of at most ROWS_PER_FILE rows."""
+    unfinished = folder.with_suffix(".partial")
+    shutil.rmtree(unfinished, ignore_errors=True)
+    shutil.rmtree(folder, ignore_errors=True)
+    unfinished.mkdir()
+    rows = connection.execute(f"SELECT count(*) FROM {name}").fetchone()[0]
+    for number, first in enumerate(range(0, rows, ROWS_PER_FILE)):
+        chunk = f"SELECT * FROM {name} WHERE rowid >= {first} AND rowid < {first + ROWS_PER_FILE}"
+        file = unfinished / f"part_{number:04}.parquet"
+        connection.execute(f"COPY ({chunk}) TO '{file}' (FORMAT parquet)")
+    unfinished.rename(folder)
 
 
 def _drop_tables(admin: ClickHouse, database: str) -> None:

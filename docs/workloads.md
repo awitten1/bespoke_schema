@@ -9,9 +9,13 @@ workloads/tpch/
   workload.toml      each query's weight, and how to pick its parameter values
 ```
 
-## The current workload
+## The workloads
 
-`workloads/tpch` uses the standard TPC-H tables with three queries of our own:
+There are two, on the same tables. The `directory` setting in the config file chooses one.
+
+### `workloads/tpch`: three queries of our own
+
+It uses the standard TPC-H tables with three queries of our own:
 
 | Template | Difficulty | Why |
 |---|---|---|
@@ -22,8 +26,28 @@ workloads/tpch/
 "Combine" means that totals for small groups can be added to get the total for a larger one. A yearly
 sum is the sum of its days, but a yearly median cannot be worked out from daily medians.
 
-Language models know TPC-H well, so results on it may reflect memorized advice. It is for development
-and reference. Claims about finding new designs need a new benchmark, which is not designed yet.
+### `workloads/tpch22`: the 22 standard TPC-H queries
+
+`q01` to `q22` are the standard queries, written for ClickHouse. Parameters are drawn as the TPC-H
+specification describes, and every query is weighted equally. Three things differ from the
+specification:
+
+- **Row order is fixed.** Where the specification leaves ties open, such as the top 10 orders by
+  revenue, extra sort columns settle them, because the correctness check compares order.
+- **`q13` filters orders before the join**, because ClickHouse fills unmatched rows of a left join with
+  zeros by default.
+- **Dates are full dates.** The specification draws the first day of a month, quarter or year. The
+  templates accept any date, and the correctness check also uses dates in the middle of a period.
+
+With the specification's own validation parameters, all 22 return the same rows as DuckDB's reference
+implementation at scale factor 1.
+
+Both workloads share the schema folder, so switching between them needs no reload of the tables. It
+does need a new `query_history`, which `bespoke-schema load` creates.
+
+Language models know TPC-H well, so results on either workload may reflect memorized advice. They are
+for development and reference. Claims about finding new designs need a new benchmark, which is not
+designed yet.
 
 ## Parameter values
 
@@ -34,7 +58,13 @@ and reference. Claims about finding new designs need a new benchmark, which is n
 | `uniform_int` | A whole number in a range |
 | `int_range` | A low and a high number |
 | `date_range` | A start and an end date |
+| `date` | One date, optionally always the first day of a month, quarter or year |
 | `values_from_query` | A value that exists in the data |
+| `rows_from_query` | Values for several parameters that belong together, such as a nation and its region |
+
+Each sampler also lists edge cases for the correctness check, such as a number far outside the range
+that is drawn, a text value that does not exist, or a date before all the data. A rewritten query has
+to give the right answer for those too.
 
 Values are drawn from a fixed seed, so every run uses the same ones. They are split into four groups:
 

@@ -12,8 +12,10 @@ from bespoke_schema.model.structure import Table
 from bespoke_schema.model.workload import Binding, Template, Workload
 from bespoke_schema.workload.sampler import (
     Choice,
+    DateChoice,
     DateRange,
     IntRange,
+    RowChoice,
     Sampler,
     UniformInt,
     sample_independently,
@@ -94,7 +96,12 @@ def make_sampler(entry: dict[str, Any], fetch_values: FetchValues) -> Sampler:
             return IntRange(**settings | {"names": tuple(settings["names"])})
         case "date_range":
             return DateRange(**settings | {"names": tuple(settings["names"])})
+        case "date":
+            return DateChoice(**settings)
         case "values_from_query":
             return Choice(name=settings["name"], values=tuple(fetch_values(settings["sql"])))
+        case "rows_from_query":  # the query returns one tuple per row
+            rows = tuple(tuple(row) for row in fetch_values(settings["sql"]))
+            return RowChoice(names=tuple(settings["names"]), rows=rows)
         case unknown:
             raise ValueError(f"Unknown sampler '{unknown}'")

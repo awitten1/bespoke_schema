@@ -1,0 +1,167 @@
+# The 22 standard TPC-H queries, written for ClickHouse, on the standard TPC-H tables (the schema
+# folder is shared with workloads/tpch). Parameters are drawn as the TPC-H specification describes.
+# Each query has extra sort columns where the specification leaves the row order open, because the
+# correctness check compares order too.
+#
+# Language models know these queries and their usual optimizations well, so results here may
+# reflect memorized advice.
+
+seed = 20261223
+
+# Large tables to shrink for practice runs. Rows are chosen by this column, so an order and its
+# line items are kept or dropped together. Tables not listed are copied whole.
+[practice_keys]
+lineitem = "l_orderkey"
+orders = "o_orderkey"
+
+[templates.q01]
+weight = 1.0
+parameters = [{ sampler = "uniform_int", name = "delta", low = 60, high = 120 }]
+
+[templates.q02]
+weight = 1.0
+parameters = [
+    { sampler = "uniform_int", name = "size", low = 1, high = 50 },
+    { sampler = "values_from_query", name = "type", sql = "SELECT DISTINCT splitByChar(' ', p_type)[3] AS suffix FROM {{part}} ORDER BY suffix" },
+    { sampler = "values_from_query", name = "region", sql = "SELECT r_name FROM {{region}} ORDER BY r_name" },
+]
+
+[templates.q03]
+weight = 1.0
+parameters = [
+    { sampler = "values_from_query", name = "segment", sql = "SELECT DISTINCT c_mktsegment FROM {{customer}} ORDER BY c_mktsegment" },
+    { sampler = "date", name = "date", earliest = 1995-03-01, latest = 1995-03-31 },
+]
+
+[templates.q04]
+weight = 1.0
+parameters = [{ sampler = "date", name = "date", earliest = 1993-01-01, latest = 1997-10-31, every = "quarter" }]
+
+[templates.q05]
+weight = 1.0
+parameters = [
+    { sampler = "values_from_query", name = "region", sql = "SELECT r_name FROM {{region}} ORDER BY r_name" },
+    { sampler = "date", name = "date", earliest = 1993-01-01, latest = 1997-12-31, every = "year" },
+]
+
+[templates.q06]
+weight = 1.0
+parameters = [
+    { sampler = "date", name = "date", earliest = 1993-01-01, latest = 1997-12-31, every = "year" },
+    { sampler = "values_from_query", name = "discount", sql = "SELECT DISTINCT l_discount FROM {{lineitem}} WHERE l_discount BETWEEN 0.02 AND 0.09 ORDER BY l_discount" },
+    { sampler = "uniform_int", name = "quantity", low = 24, high = 25 },
+]
+
+[templates.q07]
+weight = 1.0
+parameters = [
+    { sampler = "values_from_query", name = "nation1", sql = "SELECT n_name FROM {{nation}} ORDER BY n_name" },
+    { sampler = "values_from_query", name = "nation2", sql = "SELECT n_name FROM {{nation}} ORDER BY n_name" },
+]
+
+[templates.q08]
+weight = 1.0
+parameters = [
+    { sampler = "rows_from_query", names = ["nation", "region"], sql = "SELECT (n_name, r_name) FROM {{nation}} AS nation JOIN {{region}} AS region ON r_regionkey = n_regionkey ORDER BY n_name" },
+    { sampler = "values_from_query", name = "type", sql = "SELECT DISTINCT p_type FROM {{part}} ORDER BY p_type" },
+]
+
+[templates.q09]
+weight = 1.0
+parameters = [{ sampler = "values_from_query", name = "color", sql = "SELECT DISTINCT arrayJoin(splitByChar(' ', p_name)) AS color FROM {{part}} ORDER BY color" }]
+
+[templates.q10]
+weight = 1.0
+parameters = [{ sampler = "date", name = "date", earliest = 1993-02-01, latest = 1995-01-31, every = "month" }]
+
+[templates.q11]
+weight = 1.0
+parameters = [
+    { sampler = "values_from_query", name = "nation", sql = "SELECT n_name FROM {{nation}} ORDER BY n_name" },
+    # The specification uses 0.0001 divided by the scale factor. There are 10,000 suppliers per unit of scale.
+    { sampler = "values_from_query", name = "fraction", sql = "SELECT 0.0001 / (count() / 10000) FROM {{supplier}}" },
+]
+
+[templates.q12]
+weight = 1.0
+parameters = [
+    { sampler = "values_from_query", name = "shipmode1", sql = "SELECT DISTINCT l_shipmode FROM {{lineitem}} ORDER BY l_shipmode" },
+    { sampler = "values_from_query", name = "shipmode2", sql = "SELECT DISTINCT l_shipmode FROM {{lineitem}} ORDER BY l_shipmode" },
+    { sampler = "date", name = "date", earliest = 1993-01-01, latest = 1997-12-31, every = "year" },
+]
+
+[templates.q13]
+weight = 1.0
+parameters = [
+    { sampler = "values_from_query", name = "word1", sql = "SELECT arrayJoin(['special', 'pending', 'unusual', 'express'])" },
+    { sampler = "values_from_query", name = "word2", sql = "SELECT arrayJoin(['packages', 'requests', 'accounts', 'deposits'])" },
+]
+
+[templates.q14]
+weight = 1.0
+parameters = [{ sampler = "date", name = "date", earliest = 1993-01-01, latest = 1997-12-31, every = "month" }]
+
+[templates.q15]
+weight = 1.0
+parameters = [{ sampler = "date", name = "date", earliest = 1993-01-01, latest = 1997-10-31, every = "month" }]
+
+[templates.q16]
+weight = 1.0
+parameters = [
+    { sampler = "values_from_query", name = "brand", sql = "SELECT DISTINCT p_brand FROM {{part}} ORDER BY p_brand" },
+    { sampler = "values_from_query", name = "type", sql = "SELECT DISTINCT concat(splitByChar(' ', p_type)[1], ' ', splitByChar(' ', p_type)[2]) AS prefix FROM {{part}} ORDER BY prefix" },
+    { sampler = "uniform_int", name = "size1", low = 1, high = 50 },
+    { sampler = "uniform_int", name = "size2", low = 1, high = 50 },
+    { sampler = "uniform_int", name = "size3", low = 1, high = 50 },
+    { sampler = "uniform_int", name = "size4", low = 1, high = 50 },
+    { sampler = "uniform_int", name = "size5", low = 1, high = 50 },
+    { sampler = "uniform_int", name = "size6", low = 1, high = 50 },
+    { sampler = "uniform_int", name = "size7", low = 1, high = 50 },
+    { sampler = "uniform_int", name = "size8", low = 1, high = 50 },
+]
+
+[templates.q17]
+weight = 1.0
+parameters = [
+    { sampler = "values_from_query", name = "brand", sql = "SELECT DISTINCT p_brand FROM {{part}} ORDER BY p_brand" },
+    { sampler = "values_from_query", name = "container", sql = "SELECT DISTINCT p_container FROM {{part}} ORDER BY p_container" },
+]
+
+[templates.q18]
+weight = 1.0
+parameters = [{ sampler = "uniform_int", name = "quantity", low = 312, high = 315 }]
+
+[templates.q19]
+weight = 1.0
+parameters = [
+    { sampler = "values_from_query", name = "brand1", sql = "SELECT DISTINCT p_brand FROM {{part}} ORDER BY p_brand" },
+    { sampler = "values_from_query", name = "brand2", sql = "SELECT DISTINCT p_brand FROM {{part}} ORDER BY p_brand" },
+    { sampler = "values_from_query", name = "brand3", sql = "SELECT DISTINCT p_brand FROM {{part}} ORDER BY p_brand" },
+    { sampler = "uniform_int", name = "quantity1", low = 1, high = 10 },
+    { sampler = "uniform_int", name = "quantity2", low = 10, high = 20 },
+    { sampler = "uniform_int", name = "quantity3", low = 20, high = 30 },
+]
+
+[templates.q20]
+weight = 1.0
+parameters = [
+    { sampler = "values_from_query", name = "color", sql = "SELECT DISTINCT arrayJoin(splitByChar(' ', p_name)) AS color FROM {{part}} ORDER BY color" },
+    { sampler = "date", name = "date", earliest = 1993-01-01, latest = 1997-12-31, every = "year" },
+    { sampler = "values_from_query", name = "nation", sql = "SELECT n_name FROM {{nation}} ORDER BY n_name" },
+]
+
+[templates.q21]
+weight = 1.0
+parameters = [{ sampler = "values_from_query", name = "nation", sql = "SELECT n_name FROM {{nation}} ORDER BY n_name" }]
+
+[templates.q22]
+weight = 1.0
+parameters = [
+    { sampler = "values_from_query", name = "i1", sql = "SELECT toString(number + 10) FROM numbers(25)" },
+    { sampler = "values_from_query", name = "i2", sql = "SELECT toString(number + 10) FROM numbers(25)" },
+    { sampler = "values_from_query", name = "i3", sql = "SELECT toString(number + 10) FROM numbers(25)" },
+    { sampler = "values_from_query", name = "i4", sql = "SELECT toString(number + 10) FROM numbers(25)" },
+    { sampler = "values_from_query", name = "i5", sql = "SELECT toString(number + 10) FROM numbers(25)" },
+    { sampler = "values_from_query", name = "i6", sql = "SELECT toString(number + 10) FROM numbers(25)" },
+    { sampler = "values_from_query", name = "i7", sql = "SELECT toString(number + 10) FROM numbers(25)" },
+]

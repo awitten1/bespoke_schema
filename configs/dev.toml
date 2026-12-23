@@ -26,9 +26,8 @@ max_threads = 4
 timeout_seconds = 30
 
 [search]
-budget_minutes = 30            # database time for evaluating and verifying, not wall-clock time
+budget_minutes = 30            # database time for questions and verifying, not wall-clock time
 max_rounds = 20                # also stops a proposer that only sends invalid proposals
-verify_per_round = 3           # complete designs built and measured after each proposal
 runs_directory = "runs"
 
 [llm]                          # used only by the `interrogate` command, which costs money

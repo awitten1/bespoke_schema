@@ -8,22 +8,18 @@ The original tables always stay as they are.
 ## The short version
 
 ```
-   +--------------------------------------------------------------+
-   v                                                              |
-1. Propose    suggest structures and rewritten queries            |
-2. Evaluate   build them, check the answers, time the queries     |
-3. Solve      find the fastest combination at each storage limit  |
-4. Verify     build and time the best combinations in full -------+
+1. Interrogate   a language model asks about the data and tries ideas on a small sample
+2. Submit        it sends one complete design for one storage limit
+3. Verify        the design is built in full, its answers are checked, and its queries are timed
+4. Score         the design is placed on the curve, relative to the original tables
 ```
 
-A **proposer** supplies the ideas in step 1. It can suggest separate pieces for the solver to combine, or
-complete designs, which go straight to step 4. Final results are always measured the same way, so two
-proposers can be compared fairly. The project's goal is to compare a language model with classical
-rules.
+A **proposer** supplies the design. Final results are always measured the same way, so two proposers
+can be compared fairly. The project's goal is to compare a language model with classical rules.
 
-**Two proposers exist today.** One plays back handwritten files. The other lets a language model question
-the database and submit a complete design for one storage limit per run. It has had one real trial run,
-when it still submitted a design for every limit at once. The rules proposer is not written.
+**One proposer exists today.** It lets a language model question the database and submit a complete
+design for one storage limit per run. Its real trial runs so far used an earlier form, which submitted
+a design for every limit at once. The rules proposer is not written.
 
 ## An example
 
@@ -47,7 +43,7 @@ differ.
 |---|---|
 | [Concepts](concepts.md) | What are structures, query options and designs? |
 | [Evaluating a proposal](evaluation.md) | How does an idea become a measurement we can trust? |
-| [Choosing designs](choosing-designs.md) | How do measurements become a tradeoff curve and a score? |
+| [Scoring designs](scoring.md) | How do measurements become a tradeoff curve and a score? |
 | [The search loop](search-loop.md) | How do rounds, budgets and saved files work? |
 | [How the language model works](interrogation.md) | What can the model ask, and what does it submit? |
 | [Workloads](workloads.md) | Where do the data, queries and parameter values come from? |

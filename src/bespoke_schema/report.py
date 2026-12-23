@@ -2,23 +2,10 @@
 
 from collections.abc import Iterable
 
-from bespoke_schema.model.results import MeasuredOption, Rejection, VerifiedPoint
+from bespoke_schema.model.results import VerifiedPoint
 from bespoke_schema.propose.base import SearchState
 
 MEBIBYTE = 1024 * 1024
-
-
-def format_options(options: Iterable[MeasuredOption]) -> str:
-    lines = ["Measured options"]
-    for measured in options:
-        structures = ", ".join(sorted(measured.option.requires))
-        milliseconds = measured.latency.milliseconds
-        lines.append(f"  {measured.option.template:<22}{milliseconds:>9.2f} ms   {structures}")
-    return "\n".join(lines)
-
-
-def format_rejections(rejections: Iterable[Rejection]) -> str:
-    return "\n".join(f"  rejected: {r.subject}: {r.reason}" for r in rejections)
 
 
 def format_round(state: SearchState) -> str:
@@ -26,10 +13,6 @@ def format_round(state: SearchState) -> str:
     latest = state.rounds[-1]
     lines = [f"\nRound {latest.number}: {latest.proposal.rationale}"]
     lines += [f"  invalid: {problem}" for problem in latest.problems]
-    if latest.evaluation.rejections:
-        lines.append(format_rejections(latest.evaluation.rejections))
-    for name, size in latest.evaluation.sizes.items():
-        lines.append(f"  built {name} ({size / MEBIBYTE:.1f} MiB)")
     for point in latest.verified:
         lines.append(
             f"  verified a design with {point.storage_ratio:.2f}x storage, "
@@ -50,22 +33,17 @@ def _describe_limit(point: VerifiedPoint) -> str:
     return f" (limit {limit:g}x{', exceeded' if point.storage_ratio > limit else ''})"
 
 
-def _predicted(point: VerifiedPoint) -> str:
-    predicted = point.result.design.time_ms
-    return "-" if predicted is None else f"{predicted:.2f} ms"
-
-
 def format_frontier(points: Iterable[VerifiedPoint], base_tables: Iterable[str]) -> str:
     lines = [
         "Tradeoff curve (each design was built and measured in full)",
-        f"  {'storage':>11}{'ratio':>8}{'predicted':>13}{'actual':>11}{'ratio':>8}   structures",
+        f"  {'storage':>11}{'ratio':>8}{'time':>11}{'ratio':>8}   structures",
     ]
     for point in points:
         result = point.result
         added = sorted(result.design.structures - set(base_tables)) or ["(original)"]
         lines.append(
             f"  {result.storage_bytes / MEBIBYTE:>7.1f} MiB{point.storage_ratio:>7.2f}x"
-            f"{_predicted(point):>13}{result.time_ms:>8.2f} ms{point.time_ratio:>7.2f}x"
+            f"{result.time_ms:>8.2f} ms{point.time_ratio:>7.2f}x"
             f"   {', '.join(added)}"
         )
         lines += [f"    failed: {r.subject}: {r.reason}" for r in result.rejections]

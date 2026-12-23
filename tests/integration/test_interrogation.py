@@ -4,26 +4,26 @@ import math
 import re
 from dataclasses import replace
 from datetime import date
-from pathlib import Path
 
 import pytest
 from fake_claude import FakeClaude, reply
+from handwritten import read_proposal
 
 from bespoke_schema.budget import Budget
 from bespoke_schema.engine.logs import wipe_logs
 from bespoke_schema.evaluate.setup import create_explorer, create_practice
-from bespoke_schema.model.proposal import proposal_to_dict, read_proposal
-from bespoke_schema.optimize.selector import original_design
+from bespoke_schema.model.proposal import proposal_to_dict
 from bespoke_schema.propose.base import SearchState
 from bespoke_schema.propose.llm.opening_message import opening_message
 from bespoke_schema.propose.llm.proposer import LlmProposer
 from bespoke_schema.propose.llm.questions import Questions
 from bespoke_schema.propose.llm.submission import read_submission
 from bespoke_schema.propose.llm.transcript import Transcript
+from bespoke_schema.search import original_design
 
 pytestmark = pytest.mark.integration
 
-EXAMPLE = read_proposal(Path("workloads/tpch/example_proposal.toml"))
+EXAMPLE = read_proposal()
 
 
 def submission():
@@ -184,7 +184,7 @@ def test_logs_show_practice_runs_but_not_the_values_that_check_final_answers(
 ):
     workload, evaluator = setup
     pool = evaluator.evaluate_original()
-    evaluator.verify(original_design(pool, workload), pool.structures, "train")
+    evaluator.verify(original_design(pool), pool.structures, "train")
     unseen = submission()  # a changed query, because cached practice runs leave no logs
     for entry in unseen["queries"]:
         entry["sql"] += " /* new */"

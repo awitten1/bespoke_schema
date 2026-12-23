@@ -1,6 +1,6 @@
-"""The search loop: propose, evaluate, solve, verify, repeat.
+"""The search loop: propose, verify, repeat.
 
-If a proposer submits complete designs, they go straight to verification.
+A proposer submits complete designs, and each one is built and measured in full.
 
 The budget is checked between rounds, so the last round may run past the limit. Each round records
 the time spent so far, which lets results be compared at exactly the same budget.
@@ -13,12 +13,18 @@ from bespoke_schema.config import SearchConfig
 from bespoke_schema.evaluate.evaluator import Evaluator
 from bespoke_schema.evaluate.validator import find_problems
 from bespoke_schema.model.proposal import Proposal
-from bespoke_schema.model.results import Design, Evaluation, Pool, VerifiedPoint
+from bespoke_schema.model.results import Design, Pool, VerifiedPoint
 from bespoke_schema.model.structure import Structure
 from bespoke_schema.model.workload import Workload
-from bespoke_schema.optimize.frontier import most_promising, solve_frontier
-from bespoke_schema.optimize.selector import original_design
 from bespoke_schema.propose.base import Proposer, Round, SearchState
+
+
+def original_design(original: Pool) -> Design:
+    """The untouched tables and queries, which every other design is compared with."""
+    return Design(
+        structures=frozenset(original.structures),
+        options={measured.option.template: measured.option for measured in original.options},
+    )
 
 
 class Search:
@@ -56,7 +62,7 @@ class Search:
     def _start(self) -> SearchState:
         """Measure the original design. This is the same for every proposer, so it is free."""
         pool = self._evaluator.evaluate_original()
-        self._original_design = original_design(pool, self._workload)
+        self._original_design = original_design(pool)
         result = self._evaluator.verify(self._original_design, pool.structures, "train")
         return SearchState(
             pool=pool,
@@ -65,43 +71,26 @@ class Search:
         )
 
     def _run_round(self, proposal: Proposal, state: SearchState) -> SearchState:
-        pool, evaluation, verified = state.pool, Evaluation(), ()
+        verified: tuple[VerifiedPoint, ...] = ()
         problems = find_problems(
             proposal, self._workload, state.pool.structures, self._private_databases
         )
         if not problems:
-            if proposal.designs:
-                designs = self._not_yet_verified(proposal.designs, state)
-            else:
-                evaluation = self._evaluator.evaluate(proposal, state.pool)
-                self._budget.charge("evaluate", evaluation.seconds)
-                pool = state.pool.with_evaluation(proposal.structures, evaluation)
-                designs = self._choose_designs(pool, state)
-            known = {**pool.structures, **{s.name: s for s in proposal.structures}}
-            verified = self._verify(designs, known)
+            known = {**state.pool.structures, **{s.name: s for s in proposal.structures}}
+            verified = self._verify(self._not_yet_verified(proposal.designs, state), known)
 
         this_round = Round(
             number=len(state.rounds) + 1,
             proposal=proposal,
             problems=tuple(problems),
-            evaluation=evaluation,
             verified=verified,
             seconds_spent=self._budget.spent,
         )
         return SearchState(
-            pool=pool,
+            pool=state.pool,
             original=state.original,
             remaining_seconds=self._budget.remaining_seconds,
             rounds=(*state.rounds, this_round),
-        )
-
-    def _choose_designs(self, pool: Pool, state: SearchState) -> list[Design]:
-        """Let the solver combine structures, then pick the designs likeliest to help."""
-        return most_promising(
-            self._not_yet_verified(solve_frontier(pool, self._workload), state),
-            original=self._original_design,
-            known_points=[point.ratios for point in state.verified],
-            limit=self._settings.verify_per_round,
         )
 
     def _not_yet_verified(self, designs: Iterable[Design], state: SearchState) -> list[Design]:

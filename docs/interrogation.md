@@ -69,9 +69,9 @@ A submission is one design: the structures to build and at most one rewritten qu
 Everything submitted is built. Other templates keep their original query.
 
 The model can reshape a structure to fit the limit, for example by leaving out columns or summarizing
-more coarsely. The solver could not do that, because it can only keep or drop what it is given.
+more coarsely.
 
-The design is built, checked and measured exactly as submitted, and the solver is not involved.
+The design is built, checked and measured exactly as submitted.
 
 - The model is told that a design over the limit fails. The report marks it as exceeded, but it is
   still measured and appears on the curve at its real size.

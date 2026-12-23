@@ -42,34 +42,21 @@ class Evaluation:
 
 @dataclass(frozen=True)
 class Pool:
-    """All usable structures and options found so far. The selector picks designs from it."""
+    """The original design as measured: the base tables, their sizes, and the original queries."""
 
     structures: Mapping[str, Structure]
     sizes: Mapping[str, int]
     options: tuple[MeasuredOption, ...]
 
-    def with_evaluation(self, structures: tuple[Structure, ...], evaluation: Evaluation) -> "Pool":
-        measured = {s.name: s for s in structures if s.name in evaluation.sizes}
-        return Pool(
-            structures={**self.structures, **measured},
-            sizes={**self.sizes, **evaluation.sizes},
-            options=self.options + evaluation.options,
-        )
-
 
 @dataclass(frozen=True)
 class Design:
-    """A complete answer: which structures to keep, and which query answers each template.
-
-    The solver predicts what its designs cost. A proposer's own designs have a storage limit
-    instead, which is the size they were meant to fit.
-    """
+    """A complete answer: which structures to keep, and which query answers each template."""
 
     structures: frozenset[str]  # includes every base table
     options: Mapping[str, QueryOption]  # keyed by template name
-    storage_bytes: int | None = None  # predicted
-    time_ms: float | None = None  # predicted weighted total over templates
-    storage_limit: float | None = None  # relative to the base tables, such as 1.25
+    # The size it was meant to fit, relative to the base tables, such as 1.25.
+    storage_limit: float | None = None
 
     @property
     def key(self) -> tuple:
@@ -79,7 +66,7 @@ class Design:
 
 @dataclass(frozen=True)
 class VerifiedDesign:
-    """A design that was built in full, with its actual cost next to its predicted cost."""
+    """A design that was built in full, with what it actually costs."""
 
     design: Design
     storage_bytes: int

@@ -1,5 +1,5 @@
-# A handwritten proposal that uses every kind of structure. Try it with:
-#   uv run bespoke-schema evaluate workloads/tpch/example_proposal.toml
+# A handwritten proposal for the TPC-H workload that uses every kind of structure.
+# The tests use it to exercise building, checking and measuring.
 
 rationale = "Show one reasonable idea for each template."
 

@@ -52,7 +52,6 @@ class MeasurementConfig:
 class SearchConfig:
     budget_minutes: float
     max_rounds: int
-    verify_per_round: int
     runs_directory: Path
 
 

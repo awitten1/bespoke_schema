@@ -1,7 +1,12 @@
 # Evaluating a proposal
 
 This turns an idea into a size and a set of query times. The code is in
-`src/bespoke_schema/evaluate/`.
+`src/bespoke_schema/evaluate/`. It is used twice:
+
+- A **practice run** tries the model's ideas on a small sample, one group of structures at a time.
+- **Verification** builds a submitted design in full, with all its structures together.
+
+Both validate, build, check and measure in the same way. Only practice runs use the plan step.
 
 ## 1. Validate
 
@@ -11,8 +16,8 @@ because a language model will read them. If there is any problem, nothing in the
 
 ## 2. Plan
 
-The proposer lists its rewritten queries, but some structures can help queries that nobody rewrote.
-The planner adds these automatically:
+The model lists its rewritten queries, but some structures can help queries that nobody rewrote.
+For a practice run, the planner adds these automatically:
 
 - For a projection or index on a base table: the original query of every template that reads that
   table.

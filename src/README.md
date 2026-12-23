@@ -3,31 +3,28 @@
 What exists today, and where to find it. For setup and commands, see the
 [main README](../README.md). For how the system works, see the [docs](../docs/README.md).
 
-**Working:** load data, and run a multi-round search using handwritten proposals.
+**Working:** load data, and measure a complete design submitted by the LLM proposer.
 
-**Works, but not yet run with a real model in its current form:** the LLM proposer, which submits one
-complete design for one storage limit per run.
+**Not yet run with a real model in its current form:** the LLM proposer, which submits one complete
+design for one storage limit per run.
 
 **Not written yet:** the rules baseline.
 
 ## How the pieces fit together
 
 ```
-propose -> validate -> plan -> build -> check -> measure -> solve -> verify
-propose/   |------------------ evaluate/ ----------------|  optimize/  evaluate/
-   ^                                                                     |
-   +------------------- search.py repeats until done --------------------+
+questions and practice runs -> submit -> validate -> build -> check -> measure -> score
+propose/llm/ (uses evaluate/)            |----------- evaluate/ -------------|   optimize/
 ```
 
-`evaluate/` tests ideas on a real database. `optimize/` picks the best combinations from the
-results, and `evaluate/` then builds and measures those complete designs. The LLM submits complete
-designs itself, so those go straight from validate to verify.
+The model's practice runs use `evaluate/` on a small sample. `search.py` then has `evaluate/` build
+and measure the submitted design in full, and `optimize/` places it on the curve and scores it.
 
 ## Directory structure
 
 ```
 src/bespoke_schema/
-├── cli.py                 the commands: load, evaluate, search, interrogate, noise
+├── cli.py                 the commands: load and interrogate
 ├── config.py              settings, read from a TOML file such as configs/dev.toml
 ├── search.py              the search loop
 ├── budget.py              tracks the database time a search has spent
@@ -37,7 +34,7 @@ src/bespoke_schema/
 ├── model/                 the data types every other directory uses
 │   ├── structure.py       Table, Projection, SkipIndex: things we add to speed up queries
 │   ├── query_option.py    QueryOption: one way to answer a query
-│   ├── proposal.py        Proposal: a batch of ideas, and how to read one from a file
+│   ├── proposal.py        Proposal: what a proposer submits
 │   ├── workload.py        Workload and Template: base tables and parameterized queries
 │   └── results.py         sizes, latencies, rejections, and complete designs
 │
@@ -53,24 +50,22 @@ src/bespoke_schema/
 │   ├── logs.py            wipes ClickHouse's logs before a language model run
 │   └── users.sql          what each restricted user may do
 │
-├── evaluate/              turns a proposal into measurements we can trust
+├── evaluate/              turns ideas and designs into measurements we can trust
 │   ├── validator.py       rejects malformed proposals before any SQL runs
-│   ├── planner.py         decides which queries to try with each structure
+│   ├── planner.py         decides which queries to try with each structure in a practice run
 │   ├── builder.py         creates structures in a scratch database, then drops them
 │   ├── checker.py         compares answers with the original query
 │   ├── measurer.py        times queries over many parameter values
-│   ├── evaluator.py       runs the steps above, for proposals and complete designs
+│   ├── evaluator.py       runs the steps above, for practice runs and complete designs
 │   ├── practice.py        tries ideas on a small sample, and estimates full sizes
 │   ├── cache.py           reuses earlier measurements
 │   └── setup.py           connects these modules using a config
 │
-├── optimize/              chooses designs; never touches the database
-│   ├── selector.py        finds the fastest design under a storage limit
-│   └── frontier.py        builds and scores the curve, and picks designs to verify
+├── optimize/              never touches the database
+│   └── frontier.py        builds and scores the tradeoff curve
 │
 └── propose/               where ideas come from
     ├── base.py            what a proposer sees (SearchState) and returns (Proposal)
-    ├── scripted.py        plays back handwritten proposals, one per round
     └── llm/               a language model asks questions, then submits a complete design
         ├── proposer.py        runs the conversation and enforces its limits
         ├── prompts.py         all the text we write for the model, and nothing else
@@ -85,9 +80,9 @@ src/bespoke_schema/
 ## Where to start reading
 
 1. `model/structure.py` and `model/query_option.py`: the two core ideas
-2. `workloads/tpch/example_proposal.toml`: a complete proposal
-3. `evaluate/evaluator.py`: how a proposal becomes measurements
-4. `optimize/selector.py`: how measurements become designs
+2. `tests/example_proposal.toml`: structures and rewritten queries for the TPC-H workload
+3. `propose/llm/proposer.py`: the conversation with the model
+4. `evaluate/evaluator.py`: how ideas and designs become measurements
 5. `search.py` and `propose/base.py`: how rounds connect, and what a new proposer must do
 
 ## Planned

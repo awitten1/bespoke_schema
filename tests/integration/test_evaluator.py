@@ -1,17 +1,15 @@
+"""Practice runs evaluate a proposal piece by piece. These tests run that on the real database."""
+
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
+from handwritten import read_proposal
 
-from bespoke_schema.budget import Budget
-from bespoke_schema.model.proposal import Proposal, read_proposal
+from bespoke_schema.model.proposal import Proposal
 from bespoke_schema.model.structure import Projection
-from bespoke_schema.optimize.frontier import solve_frontier
-from bespoke_schema.propose.scripted import ScriptedProposer
-from bespoke_schema.search import Search
 
 pytestmark = pytest.mark.integration
-EXAMPLE = read_proposal(Path("workloads/tpch/example_proposal.toml"))
+EXAMPLE = read_proposal()
 VIEW = next(s for s in EXAMPLE.structures if s.name == "yearly_discounts")
 VIEW_OPTION = next(o for o in EXAMPLE.options if o.template == "discount_cost")
 COPY = next(s for s in EXAMPLE.structures if s.name == "lineitem_by_ship_date")
@@ -23,21 +21,12 @@ def original(setup):
     return setup[1].evaluate_original()
 
 
-def test_the_example_proposal_works_from_start_to_finish(setup, original):
-    workload, evaluator = setup
-    evaluation = evaluator.evaluate(EXAMPLE, original)
+def test_the_example_proposal_is_built_checked_and_measured(setup, original):
+    evaluation = setup[1].evaluate(EXAMPLE, original)
     assert evaluation.rejections == ()
     assert set(evaluation.sizes) == {s.name for s in EXAMPLE.structures}
     assert all(size > 0 for size in evaluation.sizes.values())
-
-    pool = original.with_evaluation(EXAMPLE.structures, evaluation)
-    designs = solve_frontier(pool, workload)
-    assert designs
-    for design in designs:
-        verified = evaluator.verify(design, pool.structures, "test")
-        assert verified.rejections == ()
-        assert set(workload.base_tables) <= design.structures
-        assert verified.storage_bytes == pytest.approx(design.storage_bytes, rel=0.02)
+    assert {measured.option for measured in evaluation.options} >= set(EXAMPLE.options)
 
 
 def test_a_subtly_wrong_query_is_rejected(setup, original):
@@ -60,14 +49,3 @@ def test_scratch_is_empty_after_a_failed_build(setup, original, scratch_tables):
     assert any("no_such_column" in rejection.reason for rejection in evaluation.rejections)
     assert "yearly_discounts" in evaluation.sizes  # one bad idea does not sink the others
     assert scratch_tables() == []
-
-
-def test_a_search_builds_on_earlier_rounds(setup, config):
-    paths = sorted(Path("workloads/tpch/example_search").glob("*.toml"))
-    search = Search(*setup, config.search, config.server.databases, Budget(1800))
-    proposer = ScriptedProposer([read_proposal(path) for path in paths])
-    state, reason = search.run(proposer, lambda state: None)
-    assert reason == "the proposer had no more ideas"
-    assert [(r.problems, r.evaluation.rejections) for r in state.rounds] == [((), ())] * 3
-    assert state.hypervolume > 0
-    assert state.rounds[-1].seconds_spent["verify"] > 0

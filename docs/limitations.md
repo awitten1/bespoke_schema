@@ -3,8 +3,7 @@
 ## Not built yet
 
 - The **rules baseline**.
-- **Good results from a real language model.** One real run has been done, with earlier instructions.
-  The model asked 2 questions and proposed 1 structure.
+- **Good results from a real language model.** The real runs so far used earlier instructions.
 - **Feedback for the language model.** It makes one submission and does not learn from measurements.
 - **Final results on the test split.** Curves currently come from the train split.
 - A **new benchmark** that language models have not seen.
@@ -22,14 +21,10 @@
 ## Approximations
 
 - **Matching answers are not proof.** A wrong rewrite could pass if none of the tested values exposes it.
-- **Predictions ignore interactions** between structures. Verification corrects this, but only for the
-  designs that are verified. A good design with a poor prediction can be missed.
 - **Timings are noisy.** Repeated measurements on the development laptop varied by about 2%, and they
-  drifted by more between sessions. Two runs of the same scripted search scored
-  about 1.4% apart. Run
-  `bespoke-schema noise` to check your machine, and repeat searches before trusting small differences.
-- **The best design found is not always the best possible.** The solver is exact, but only for the ideas
-  it was given.
+  drifted by more between sessions. Repeat runs before trusting small differences.
+- **The best design found is not always the best possible.** A run measures only the one design the
+  model submits.
 
 ## Gaps to be aware of
 

@@ -1,7 +1,7 @@
 """Saves a search as plain files, updated after every round.
 
 run.json        the settings, the server version and, at the end, why the search stopped
-round_01.json   one proposal, what was rejected, and what was measured
+round_01.json   one proposal, any problems with it, and every design that was measured
 progress.csv    score against budget spent, one line per round
 frontier.csv    the current tradeoff curve
 
@@ -54,16 +54,13 @@ class RunStore:
         with (self.directory / "frontier.csv").open("w", newline="") as file:
             writer = csv.writer(file)
             writer.writerow(
-                ["storage_ratio", "time_ratio", "storage_bytes", "time_ms", "predicted_time_ms"]
-                + ["structures"]
+                ["storage_ratio", "time_ratio", "storage_bytes", "time_ms", "structures"]
             )
             for point in points:
                 result = point.result
-                predicted = result.design.time_ms
                 writer.writerow(
                     [f"{point.storage_ratio:.4f}", f"{point.time_ratio:.4f}"]
                     + [result.storage_bytes, f"{result.time_ms:.3f}"]
-                    + ["" if predicted is None else f"{predicted:.3f}"]
                     + [" ".join(sorted(result.design.structures))]
                 )
 
@@ -78,16 +75,6 @@ def _describe_round(latest: Round) -> dict[str, Any]:
         "seconds_spent": latest.seconds_spent,
         "proposal": proposal_to_dict(latest.proposal),
         "problems": latest.problems,
-        "rejections": _describe_rejections(latest.evaluation.rejections),
-        "sizes": latest.evaluation.sizes,
-        "measured": [
-            {
-                "template": measured.option.template,
-                "requires": sorted(measured.option.requires),
-                **asdict(measured.latency),
-            }
-            for measured in latest.evaluation.options
-        ],
         "verified": [_describe_point(point) for point in latest.verified],
     }
 
@@ -101,7 +88,6 @@ def _describe_point(point: VerifiedPoint) -> dict[str, Any]:
         "time_ratio": None if failed else point.time_ratio,
         "storage_bytes": result.storage_bytes,
         "time_ms": None if failed else result.time_ms,
-        "predicted_time_ms": result.design.time_ms,
         "structures": sorted(result.design.structures),
         "queries": {
             name: {"requires": sorted(option.requires), "sql": option.sql}

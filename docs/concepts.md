@@ -28,10 +28,9 @@ projection, and a rewritten query on a new table.
 
 ## Proposal
 
-A batch of ideas from a proposer: structures, query options and a short rationale. It can also include
-complete designs. If it does not, the solver combines the pieces into designs.
-[`example_proposal.toml`](../workloads/tpch/example_proposal.toml) is a complete one that uses every
-kind of structure.
+What a proposer submits: structures, the rewritten queries that use them, a short rationale, and the
+complete designs to measure. [`example_proposal.toml`](../tests/example_proposal.toml), which the tests
+use, shows every kind of structure and its queries.
 
 ## Design
 

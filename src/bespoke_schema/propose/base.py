@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from bespoke_schema.model.proposal import Proposal
-from bespoke_schema.model.results import Evaluation, Pool, VerifiedPoint
+from bespoke_schema.model.results import Pool, VerifiedPoint
 from bespoke_schema.optimize.frontier import best_points, hypervolume
 
 
@@ -15,8 +15,7 @@ class Round:
 
     number: int
     proposal: Proposal
-    problems: tuple[str, ...]  # why the proposal was invalid; if any, nothing was evaluated
-    evaluation: Evaluation
+    problems: tuple[str, ...]  # why the proposal was invalid; if any, nothing was measured
     verified: tuple[VerifiedPoint, ...]  # complete designs built and measured this round
     seconds_spent: Mapping[str, float]  # budget used since the search began, by category
 

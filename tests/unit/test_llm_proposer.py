@@ -157,6 +157,17 @@ def test_a_reply_that_was_cut_off_is_not_run(tmp_path):
     assert run(tmp_path, claude)[0] and "cut off" in claude.last_answers()[0]
 
 
+def test_a_reply_that_broke_the_tool_schemas_is_dropped_and_asked_for_again(tmp_path):
+    # The installed SDK does not list this stop reason yet, so set it without validation.
+    malformed = reply(("submit_design", {"tables": 1})).model_copy(
+        update={"stop_reason": "schema_enforcement_failed"}
+    )
+    claude = FakeClaude(malformed, reply(("submit_design", GOOD)))
+    proposal, summary, _ = run(tmp_path, claude)
+    assert proposal and summary.replies == 2
+    assert len(claude.messages) == 1  # the dropped reply never joins the conversation
+
+
 def test_a_refusal_ends_the_run(tmp_path):
     proposal, summary, _ = run(tmp_path, FakeClaude(reply(stop_reason="refusal")))
     assert proposal is None and "declined" in summary.outcome

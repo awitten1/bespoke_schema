@@ -97,6 +97,8 @@ class LlmProposer:
             self._transcript.add("assistant", **reply.model_dump(mode="json", exclude={"role"}))
             if reply.stop_reason == "refusal":
                 return self._stop("the model declined to continue")
+            if reply.stop_reason == "schema_enforcement_failed":
+                continue  # its tool calls may not fit our schemas, so drop the reply and ask again
 
             answers, proposal = self._respond(reply, pool)
             if proposal:

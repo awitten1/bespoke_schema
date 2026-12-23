@@ -5,7 +5,7 @@ import time
 from collections.abc import Mapping, Sequence
 
 from bespoke_schema.engine.client import EngineError
-from bespoke_schema.engine.names import referenced_tables
+from bespoke_schema.engine.names import fill_names, referenced_tables
 from bespoke_schema.evaluate.builder import Builder, Deployment
 from bespoke_schema.evaluate.cache import EvaluationCache
 from bespoke_schema.evaluate.checker import Checker
@@ -139,9 +139,11 @@ class Evaluator:
     ) -> Latency:
         template = self._workload.templates[option.template]
         sql = deployment.bind(option.sql)
-        to_check = (*template.bindings["check"], *template.bindings[split])
-        if mismatch := self._checker.find_mismatch(template, sql, to_check):
-            raise WrongResult(mismatch)
+        # The original query on the original tables is the answer key, so it needs no check.
+        if sql != fill_names(template.sql, self._builder.source_names):
+            to_check = (*template.bindings["check"], *template.bindings[split])
+            if mismatch := self._checker.find_mismatch(template, sql, to_check):
+                raise WrongResult(mismatch)
         return self._measurer.measure(sql, template.bindings[split])
 
     def _to_build(self, names: frozenset[str], known: Mapping[str, Structure]) -> list[Structure]:

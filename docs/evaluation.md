@@ -42,6 +42,8 @@ matches nothing. It also catches new tables that lost rows or precision the quer
 One mismatch rejects the query and records why. Passing is strong evidence, but not proof,
 that two queries are equivalent.
 
+The original query on the original tables is the answer key, so it is never checked against itself.
+
 ## 5. Measure
 
 For each parameter setting, the query runs once to warm up and then five more times. We take the median

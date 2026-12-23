@@ -13,7 +13,7 @@ from bespoke_schema.config import SearchConfig
 from bespoke_schema.evaluate.evaluator import Evaluator
 from bespoke_schema.evaluate.validator import find_problems
 from bespoke_schema.model.proposal import Proposal
-from bespoke_schema.model.results import Design, Pool, VerifiedPoint
+from bespoke_schema.model.results import Design, Pool, VerifiedDesign, VerifiedPoint
 from bespoke_schema.model.structure import Structure
 from bespoke_schema.model.workload import Workload
 from bespoke_schema.propose.base import Proposer, Round, SearchState
@@ -60,10 +60,18 @@ class Search:
             after_round(state)
 
     def _start(self) -> SearchState:
-        """Measure the original design. This is the same for every proposer, so it is free."""
+        """Start from the original design, whose measurement is cached and free for everyone."""
         pool = self._evaluator.evaluate_original()
         self._original_design = original_design(pool)
-        result = self._evaluator.verify(self._original_design, pool.structures, "train")
+        templates = self._workload.templates
+        result = VerifiedDesign(
+            design=self._original_design,
+            storage_bytes=sum(pool.sizes.values()),
+            latencies={m.option.template: m.latency for m in pool.options},
+            time_ms=sum(
+                templates[m.option.template].weight * m.latency.milliseconds for m in pool.options
+            ),
+        )
         return SearchState(
             pool=pool,
             original=VerifiedPoint.compare(result, result),

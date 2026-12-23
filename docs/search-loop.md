@@ -5,8 +5,8 @@ model as the proposer.
 
 ## Before the first round
 
-The original design is measured. It is the starting point of the curve, and it does not count against
-the budget because it is the same for every proposer.
+The original design is measured once and cached. It is the starting point of the curve, and it does
+not count against the budget because it is the same for every proposer.
 
 ## Each round
 

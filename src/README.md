@@ -24,7 +24,7 @@ and measure the submitted design in full, and `optimize/` places it on the curve
 
 ```
 src/bespoke_schema/
-├── cli.py                 the commands: load and interrogate
+├── cli.py                 the commands: load, interrogate, and brief, ask, practice and score for a designer in a shell
 ├── config.py              settings, read from a TOML file such as configs/dev.toml
 ├── search.py              the search loop
 ├── budget.py              tracks the database time a search has spent

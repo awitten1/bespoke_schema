@@ -28,16 +28,21 @@ sum is the sum of its days, but a yearly median cannot be worked out from daily 
 
 ### `workloads/tpch22`: the 22 standard TPC-H queries
 
-`q01` to `q22` are the standard queries, written for ClickHouse. Parameters are drawn as the TPC-H
-specification describes, and every query is weighted equally. Three things differ from the
-specification:
+`q01` to `q22` are the standard queries, written for ClickHouse, each weighted equally. Four things
+differ from the specification:
 
+- **Parameters come from the whole range of the data.** The specification draws from narrow sets,
+  such as the 31 days of March 1995 for `q03`, or 16 word pairs for `q13`. A language model given
+  those stored the answers for exactly the values that are drawn and fell back to the original query
+  for the rest: correct for every value, but fast only for the few that were timed. So dates are any
+  day from 1992 to 1998, numbers span their whole useful range, and the words of `q13` are any word
+  found in order comments.
 - **Row order is fixed.** Where the specification leaves ties open, such as the top 10 orders by
   revenue, extra sort columns settle them, because the correctness check compares order.
 - **`q13` filters orders before the join**, because ClickHouse fills unmatched rows of a left join with
   zeros by default.
 - **Dates are full dates.** The specification draws the first day of a month, quarter or year. The
-  templates accept any date, and the correctness check also uses dates in the middle of a period.
+  templates accept any date.
 
 With the specification's own validation parameters, all 22 return the same rows as DuckDB's reference
 implementation at scale factor 1.
@@ -70,9 +75,9 @@ Values are drawn from a fixed seed, so every run uses the same ones. They are sp
 
 | Split | Used for |
 |---|---|
-| **train** | Timing queries during a search |
+| **train** | Timing queries during a search; hidden from the language model |
 | **check** | Confirming correct answers; also includes edge cases |
-| **practice** | The same as check, but for practice runs, which the language model can see |
+| **practice** | The same as check, but for practice runs, which the language model can see; its first few values are the examples in the prompt |
 | **test** | Final results only. Nothing uses it during a search |
 
 Keeping **test** separate shows whether a design works for values it was not tuned on.
@@ -88,7 +93,7 @@ its size, and `[practice_keys]` in `workload.toml` lists the tables to shrink an
 decides which rows to keep. Other tables are copied whole.
 
 Finally, it fills `query_history` in the source database with made-up past runs of each template. This
-lets a language model study which parameter values are common. `query_history_runs` in the config file
+lets a language model study the range of values each parameter takes. `query_history_runs` in the config file
 sets how many.
 
 ## Adding a query

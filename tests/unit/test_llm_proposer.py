@@ -17,6 +17,7 @@ from bespoke_schema.engine.client import EngineError, QueryResult
 from bespoke_schema.evaluate.practice import PracticeResult
 from bespoke_schema.model.results import Pool, Rejection
 from bespoke_schema.propose.base import SearchState
+from bespoke_schema.propose.from_file import FileProposer
 from bespoke_schema.propose.llm.claude import Claude, dollars_for
 from bespoke_schema.propose.llm.opening_message import opening_message, without_comments
 from bespoke_schema.propose.llm.proposer import LlmProposer
@@ -200,15 +201,16 @@ def test_hints_in_query_comments_are_hidden_from_the_model():
     assert without_comments("-- Hard: do this\nSELECT 1\n") == "SELECT 1"
 
 
-def test_the_opening_message_never_shows_check_or_test_values():
+def test_the_opening_message_shows_only_practice_values_never_the_timed_ones():
+    bindings = {"train": ({"x": 111},), "check": ({"x": 222},), "test": ({"x": 333},)}
     template = replace(
-        WORKLOAD.templates["totals"],
-        bindings={"train": ({"x": 111},), "check": ({"x": 222},), "test": ({"x": 333},)},
+        WORKLOAD.templates["totals"], bindings={**bindings, "practice": ({"x": 444},)}
     )
     workload = replace(WORKLOAD, templates={"totals": template})
     message = opening_message(workload, 1000, LIMIT, 100, "1.2")
     assert "1.25 times that, 1,250 bytes" in message and "leaves 250 bytes" in message
-    assert "x = 111" in message and "222" not in message and "333" not in message
+    assert "x = 444" in message
+    assert "111" not in message and "222" not in message and "333" not in message
 
 
 def test_the_request_sent_to_the_api_and_its_cost():
@@ -313,3 +315,16 @@ def test_practice_warns_about_a_design_that_does_not_fit():
     assert "1.250x the base tables, within the 1.25x limit" in describe({"v": 25})
     assert "1.260x the base tables, OVER the 1.25x limit" in describe({"v": 26})
     assert "unknown" in describe({"v": None}) and "unknown" in describe({})
+
+
+def test_a_designer_in_a_shell_is_told_about_its_two_commands_and_the_file_to_write():
+    message = opening_message(WORKLOAD, 1000, LIMIT, 100, "1.2", in_a_shell=True)
+    assert "`ask FILE`" in message and "`practice FILE`" in message and "`design.json`" in message
+    assert "at most 100 commands" in message and "submit_design" not in message
+
+
+def test_a_design_from_a_file_is_proposed_once():
+    proposal, problems = read_submission(GOOD, WORKLOAD, LIMIT)
+    assert not problems
+    proposer = FileProposer(proposal)
+    assert proposer.propose(None) is proposal and proposer.propose(None) is None

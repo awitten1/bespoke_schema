@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# For the designer agent: runs `bespoke-schema ask` on one file. See docs/claude-code-designer.md.
+[[ -f "${1:-}" ]] || { echo "Usage: ask FILE"; exit 1; }
+file="$(realpath "$1")"
+cd "$(dirname "$(realpath "$0")")/../.." && exec uv run -q bespoke-schema --config "$BESPOKE_CONFIG" ask "$file"

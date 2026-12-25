@@ -45,7 +45,8 @@ model sees only the table definitions and queries.
 | ClickHouse itself | `system.documentation`, and lists of codecs, index types and table settings |
 
 `query_history` is drawn from the same distributions as the real parameter values, but separately from
-the test split. It shows which values are common without showing which ones will be tested.
+the other splits. It shows the range of values each parameter takes without showing which ones will
+be timed or checked.
 
 Queries use the same number of threads as real measurements. The model can time queries on the base
 tables, but it has no way to time its own structures at full size.
@@ -103,9 +104,15 @@ All the wording is in `prompts.py`, which contains only text:
   `opening_message.py` fills these in.
 - The rest describes the tools and covers situations such as running out of questions.
 
-The examples come from the train split. Practice runs check answers with their own **practice** values,
-which the model can see. The check and test values stay hidden. Comments in our query
-files are removed, because they give hints.
+The examples come from the **practice** split, which practice runs also use to check answers, so the
+model can see those values. The train, check and test values stay hidden. In particular the model
+never sees the values that are timed, because it could store the answers for exactly those. Comments
+in our query files are removed, because they give hints.
+
+The prompt also forbids storing answers for only some parameter values with a slower path for the
+rest. A workload has to back that up by drawing its timed values from a wide range, as
+[`workloads/tpch22`](workloads.md) does. Otherwise such a design is correct, passes every check, and
+scores well.
 
 ## Limits
 
@@ -123,3 +130,12 @@ Database time spent on questions also counts against the search budget.
 
 `transcript.jsonl` in the run's folder has the whole conversation, including summaries of the model's
 reasoning. `run.json` has the number of questions, the cost and how the conversation ended.
+
+The transcript is hard to read as it is. This writes it as `transcript.md` next to it, with the
+model's thinking, each query and each result in order:
+
+```sh
+python3 scripts/read_transcript.py runs/<run>
+```
+
+The thinking is a summary that the API writes. The model's raw reasoning is never returned.

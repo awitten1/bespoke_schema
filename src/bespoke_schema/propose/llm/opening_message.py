@@ -12,12 +12,20 @@ def opening_message(
     storage_limit: float,
     max_questions: int,
     clickhouse_version: str,
+    in_a_shell: bool = False,
 ) -> str:
     tables = "\n\n".join(
         f"CREATE TABLE {name} {table.create_body.strip()}"
         for name, table in workload.base_tables.items()
     )
     task = prompts.TASK if max_questions > 0 else prompts.TASK_WITHOUT_QUESTIONS
+    if in_a_shell:
+        task = fill_in(
+            prompts.TASK_IN_A_SHELL,
+            run_query=prompts.RUN_QUERY,
+            practice_run=prompts.PRACTICE_RUN.replace("submit_design", "`design.json`"),
+            max_questions="$max_questions",
+        )
     return fill_in(
         prompts.OPENING_MESSAGE,
         clickhouse_version=clickhouse_version,
@@ -31,6 +39,9 @@ def opening_message(
     )
 
 
+EXAMPLES_SHOWN = 6
+
+
 def fill_in(text: str, **values: object) -> str:
     """Replace each $placeholder. Raises KeyError if one has no value."""
     return TextTemplate(text).substitute(values)
@@ -42,7 +53,10 @@ def _describe_template(template: Template) -> str:
         name=template.name,
         weight=f"{template.weight:g}",
         sql=without_comments(template.sql),
-        examples="\n".join(f"- {_describe_binding(b)}" for b in template.bindings["train"]),
+        # Never the values that are timed: a design could store the answers for exactly those.
+        examples="\n".join(
+            f"- {_describe_binding(b)}" for b in template.bindings["practice"][:EXAMPLES_SHOWN]
+        ),
     )
 
 

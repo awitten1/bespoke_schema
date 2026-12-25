@@ -46,6 +46,7 @@ differ.
 | [Scoring designs](scoring.md) | How do measurements become a tradeoff curve and a score? |
 | [The search loop](search-loop.md) | How do rounds, budgets and saved files work? |
 | [How the language model works](interrogation.md) | What can the model ask, and what does it submit? |
+| [Designing with Claude Code](claude-code-designer.md) | Can a coding agent be the designer, and what may it see? |
 | [Workloads](workloads.md) | Where do the data, queries and parameter values come from? |
 | [Limitations](limitations.md) | What does the system ignore, approximate or not do yet? |
 

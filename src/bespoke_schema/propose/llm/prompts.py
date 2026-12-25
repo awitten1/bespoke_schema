@@ -16,7 +16,7 @@ will build the design, check every answer, and measure its storage and total que
 Make the workload as a whole as fast as possible, within the storage limit.
 
 - Time: the total query time, as a weighted sum over templates. Each template's time is its average
-  over many parameter values, with data already in memory.
+  over parameter values that you will not see, with data already in memory.
 - Storage: the total compressed size of the base tables plus everything you add. It must not exceed
   the limit. Only time counts within the limit, so storage you leave unused earns nothing.
 
@@ -67,8 +67,17 @@ on the base tables.
 A parameter can take any value its type allows, not only the values in the examples or in the
 query history. For example, `{year:UInt16}` can be a year that is not in the data,
 `{segment:String}` can be a segment that does not exist, and a range can be empty or have its start
-after its end. We check answers with values like these. The examples and history show which values
-are common, which helps decide what to make fast. They do not limit which values must work.
+after its end. We check answers with values like these.
+
+A design must also be fast for every parameter value, not for particular ones. Time is measured with
+values you will not see, drawn evenly from the whole range that makes sense for the data: any date
+the data covers, any value a column holds, any number in a sensible range. The examples and the
+history are a few draws from that range. No value is more common than another.
+
+So do not store answers for a subset of the parameter values, such as certain dates, the first day
+of each month, or the values in the examples or history, with a slower path for the rest. That is
+not allowed, and it will not score well. A structure keyed by a parameter is fine when it serves
+every value that the parameter can take.
 
 The data and some table names resemble TPC-H, but this is not the TPC-H benchmark. Its rules do not
 apply: there are no fixed parameter ranges, and any precomputed or redundant structure is allowed.
@@ -77,8 +86,8 @@ apply: there are no fixed parameter ranges, and any precomputed or redundant str
 
 The original queries and tables are the starting point. What works best depends on this particular
 data, so look at it instead of assuming. Useful things to learn include how many distinct values and
-combinations columns have, how values are distributed and related, how well columns compress, which
-parameter values are common, and how many rows each query reads.
+combinations columns have, how values are distributed and related, how well columns compress, and
+how many rows each query reads.
 
 You submit once, and you will not see how fast the design is. Use practice runs first to find wrong
 answers and structures that do not fit, while you can still fix them.
@@ -113,13 +122,43 @@ QUERY_DESCRIPTION = """\
 $sql
 ```
 
-Example parameter values. Others will be used too:
+Example parameter values. Time is measured with other values from the same ranges:
 $examples"""
 
 TASK = (
     "Study the database, then call submit_design. You can ask up to $max_questions questions. Each "
     "call to run_query or practice_run counts as one."
 )
+
+# For a designer that works in a shell, such as a coding agent, instead of calling our tools.
+TASK_IN_A_SHELL = """\
+Study the database, then write your design to the file `design.json` in the current folder. You have
+two commands. Run one at a time, and wait for it to finish.
+
+`ask FILE` runs the one ClickHouse statement in FILE and prints the result.
+
+$run_query
+
+`practice FILE` tries out the design in FILE, which has the same format as `design.json`.
+
+$practice_run
+
+`design.json` is one JSON object with these keys:
+
+- `rationale`: why you chose this design, and what you learned that led to it.
+- `tables`: a list of objects with `name`, `create_body` (everything after CREATE TABLE name, such
+  as "(day Date, total UInt64) ENGINE = MergeTree ORDER BY day") and `populate_sql` (a SELECT on
+  {{base_table}} placeholders that fills the table).
+- `projections`: a list of objects with `name`, `host` (the table it belongs to) and `definition`
+  (such as "SELECT day, sum(amount) GROUP BY day", with no FROM).
+- `skip_indexes`: a list of objects with `name`, `host` and `definition` (such as
+  "price TYPE minmax GRANULARITY 1").
+- `queries`: a list of objects with `template` and `sql`. Templates without one keep their original
+  query.
+
+Use only these two commands and files in the current folder. Nothing else on this machine is part of
+the task. You are finished when `design.json` holds your complete design and `practice design.json`
+reports no problems. Aim for at most $max_questions commands."""
 
 TASK_WITHOUT_QUESTIONS = "Call submit_design now. You cannot query the database."
 
@@ -136,7 +175,7 @@ Use it to learn about the data, the queries and ClickHouse itself:
 - The data: any SELECT on the base tables. estimateCompressionRatio('codec')(column) estimates how
   well a codec would work.
 - The workload: {{query_history}} lists past runs of the templates, with the columns template and
-  parameters, a Map(String, String). It shows which parameter values are common.
+  parameters, a Map(String, String). It shows the range of values each parameter takes.
 - Storage: system tables such as tables, columns, parts, parts_columns, projections and
   data_skipping_indices, with database = currentDatabase().
 - The server: you can read the other system tables too, including logs such as query_log,

@@ -1,6 +1,8 @@
 """Command line entry point. Each command is one short function."""
 
 import argparse
+import json
+import sys
 from dataclasses import asdict, replace
 from pathlib import Path
 
@@ -13,10 +15,13 @@ from bespoke_schema.evaluate.evaluator import Evaluator
 from bespoke_schema.evaluate.setup import create_evaluator, create_explorer, create_practice
 from bespoke_schema.model.workload import Workload
 from bespoke_schema.propose.base import Proposer, SearchState
+from bespoke_schema.propose.from_file import FileProposer
+from bespoke_schema.propose.llm import prompts
 from bespoke_schema.propose.llm.claude import Claude
 from bespoke_schema.propose.llm.opening_message import opening_message
 from bespoke_schema.propose.llm.proposer import LlmProposer
 from bespoke_schema.propose.llm.questions import Questions
+from bespoke_schema.propose.llm.tools import SUBMISSION
 from bespoke_schema.propose.llm.transcript import Transcript
 from bespoke_schema.report import format_frontier, format_round
 from bespoke_schema.run_store import RunStore
@@ -76,6 +81,58 @@ def interrogate(config: Config, name: str) -> None:
     )
 
 
+def brief(config: Config) -> None:
+    """Print the instructions for a designer that works in a shell, and clear the server's logs."""
+    llm = config.llm
+    workload, evaluator = create_evaluator(config)
+    base_bytes = sum(evaluator.evaluate_original().sizes.values())
+    wipe_logs(ClickHouse(config.server, user="admin"))
+    version = create_explorer(config).version
+    message = opening_message(
+        workload, base_bytes, llm.storage_limit, llm.max_questions, version, in_a_shell=True
+    )
+    print(f"{prompts.SYSTEM_PROMPT}\n{message}")
+
+
+def ask(config: Config, tool: str, file: Path) -> None:
+    """Answer one question from a designer that works in a shell."""
+    workload, evaluator = create_evaluator(config)
+    content = {"sql": file.read_text()} if tool == "run_query" else _read_design(file)
+    print(_questions(config, workload).answer(tool, content, evaluator.evaluate_original()))
+
+
+def score(config: Config, file: Path, name: str) -> None:
+    """Build, check and measure the design in a file."""
+    workload, evaluator = create_evaluator(config)
+    questions = _questions(config, workload)
+    proposal, problems = questions.read(_read_design(file), evaluator.evaluate_original())
+    if problems:
+        sys.exit("Nothing was run. The design has these problems:\n- " + "\n- ".join(problems))
+    store = _create_run_store(config, name)
+    budget = Budget(config.search.budget_minutes * 60)
+    proposer = FileProposer(proposal)
+    state, stopped_because = _run_search(config, workload, evaluator, proposer, budget, store)
+    store.save_end(state, "the design in the file was measured", llm={"file": str(file)})
+    _print_outcome(state, "the design in the file was measured", workload, store)
+
+
+def _questions(config: Config, workload: Workload) -> Questions:
+    return Questions(
+        create_explorer(config),
+        create_practice(config, workload),
+        workload,
+        config.server.databases,
+        config.llm.storage_limit,
+    )
+
+
+def _read_design(file: Path) -> dict:
+    design = json.loads(file.read_text())
+    return {name: design.get(name, []) for name in SUBMISSION} | {
+        "rationale": design.get("rationale", "")
+    }
+
+
 def _create_run_store(config: Config, name: str) -> RunStore:
     version = ClickHouse(config.server, user="builder").version
     details = {"clickhouse_version": version, "config": asdict(config)}
@@ -125,11 +182,40 @@ def main() -> None:
     )
     interrogate_parser.add_argument("--name", default="llm", help="label for the saved run")
 
+    limit = {"type": float, "help": "override the limit in the config, such as 1.5"}
+    brief_parser = commands.add_parser(
+        "brief", help="print instructions for a designer that works in a shell, such as an agent"
+    )
+    brief_parser.add_argument("--storage-limit", **limit)
+    ask_parser = commands.add_parser("ask", help="run the one read-only statement in a file")
+    ask_parser.add_argument("file", type=Path)
+    practice_parser = commands.add_parser(
+        "practice", help="try out the design in a file on a sample of the data"
+    )
+    practice_parser.add_argument("file", type=Path)
+    practice_parser.add_argument("--storage-limit", **limit)
+    score_parser = commands.add_parser(
+        "score", help="build, check and measure the design in a file"
+    )
+    score_parser.add_argument("file", type=Path)
+    score_parser.add_argument("--storage-limit", **limit)
+    score_parser.add_argument("--name", default="file", help="label for the saved run")
+
     arguments = parser.parse_args()
     config = load_config(arguments.config)
+    if getattr(arguments, "storage_limit", None) is not None:
+        config = replace(config, llm=replace(config.llm, storage_limit=arguments.storage_limit))
     match arguments.command:
         case "load":
             load(config)
+        case "brief":
+            brief(config)
+        case "ask":
+            ask(config, "run_query", arguments.file)
+        case "practice":
+            ask(config, "practice_run", arguments.file)
+        case "score":
+            score(config, arguments.file, arguments.name)
         case "interrogate":
             given = {
                 name: getattr(arguments, name)

@@ -31,6 +31,14 @@ and costs money**, with a limit set in the config file.
 uv run bespoke-schema interrogate --storage-limit 1.5   # one run per storage limit
 ```
 
+Or let Claude Code be the designer, on a Claude subscription instead of the API. It works in an empty
+folder with two commands, and its design is measured the same way. See
+[Designing with Claude Code](docs/claude-code-designer.md).
+
+```sh
+scripts/designer/run.sh configs/dev.toml my-run
+```
+
 Settings are in `configs/dev.toml`. Pass another file with `--config` before the command name.
 Run one command at a time, because they share the `scratch` database.
 
